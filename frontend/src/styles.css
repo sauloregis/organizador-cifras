@@ -1108,3 +1108,48 @@ fieldset.plain:disabled {
   font-size: 0.85rem;
   user-select: all;
 }
+
+/* importar vários PDFs */
+.batch-check {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.batch-ok {
+  color: var(--accent);
+  display: inline-flex;
+  width: 22px;
+  justify-content: center;
+}
+.batch-item p {
+  margin: 8px 0 0;
+}
+.batch-warn {
+  color: var(--accent);
+}
+.batch-error {
+  color: var(--danger);
+}
+.batch-preview {
+  max-height: 50vh;
+  overflow: auto;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.batch-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.batch-actions p {
+  margin: 0;
+}
+.batch-actions .btn {
+  flex: 1;
+}

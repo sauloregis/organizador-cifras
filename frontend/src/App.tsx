@@ -6,6 +6,7 @@ import { startAutoSync } from './lib/sync';
 import { Layout } from './components/Layout';
 import { SongsPage } from './pages/SongsPage';
 import { SongEditPage } from './pages/SongEditPage';
+import { PdfBatchPage } from './pages/PdfBatchPage';
 import { SongViewPage } from './pages/SongViewPage';
 import { SetlistsPage } from './pages/SetlistsPage';
 import { SetlistEditPage } from './pages/SetlistEditPage';
@@ -48,6 +49,7 @@ export function App() {
           <Route path="/repertorios/:id" element={<SetlistEditPage />} />
           <Route path="/musicas" element={<SongsPage />} />
           {editor && <Route path="/musicas/nova" element={<SongEditPage />} />}
+          {editor && <Route path="/musicas/importar-pdf" element={<PdfBatchPage />} />}
           {editor && <Route path="/musicas/:id/editar" element={<SongEditPage />} />}
           <Route path="/ajustes" element={<SettingsPage />} />
           <Route path="/ajustes/senha" element={<ChangePasswordPage />} />

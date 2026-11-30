@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { readPdf } from '../lib/pdfImport';
 import type { ImportState } from './SongEditPage';
+import type { PdfBatchState } from './PdfBatchPage';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
@@ -15,7 +16,13 @@ export function SongsPage() {
   const { allowed, canEditNow } = useCanEditNow();
   const pdfInput = useRef<HTMLInputElement>(null);
 
-  const onPdf = async (file: File | undefined) => {
+  const onPdf = async (files: File[]) => {
+    if (files.length > 1) {
+      const state: PdfBatchState = { files };
+      navigate('/musicas/importar-pdf', { state });
+      return;
+    }
+    const file = files[0];
     if (!file) return;
     setBusy(true);
     try {
@@ -50,9 +57,10 @@ export function SongsPage() {
           ref={pdfInput}
           type="file"
           accept="application/pdf,.pdf"
+          multiple
           hidden
           onChange={(e) => {
-            onPdf(e.target.files?.[0]);
+            onPdf([...(e.target.files ?? [])]);
             e.target.value = '';
           }}
         />
@@ -74,8 +82,8 @@ export function SongsPage() {
           <p>Nenhuma música ainda.</p>
           {allowed && (
             <p className="muted small">
-              Toque em <b>Nova</b> e cole a cifra (por exemplo, copiada do Cifra Club), ou em <b>PDF</b> para importar um
-              arquivo.
+              Toque em <b>Nova</b> e cole a cifra (por exemplo, copiada do Cifra Club), ou em <b>PDF</b> para importar um ou
+              vários arquivos de uma vez.
             </p>
           )}
         </div>

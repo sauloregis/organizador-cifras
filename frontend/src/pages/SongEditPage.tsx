@@ -8,6 +8,7 @@ import { parseSongText, songToText, type ParsedSongText } from '../lib/songText'
 import { autoSection, hasSectionHeaders } from '../lib/autoSection';
 import { isEmptySection, linesToContent, modelToSections, sectionsToModel, type ESection } from '../lib/editorModel';
 import { readPdf } from '../lib/pdfImport';
+import { findSameSong } from '../lib/songMatch';
 import { MAJOR_KEYS, MINOR_KEYS } from '../lib/chords';
 import { useTapTempo } from '../lib/hooks';
 import { usePrefs } from '../lib/prefs';
@@ -209,6 +210,15 @@ export function SongEditPage() {
       alert('Cole a cifra, importe um PDF ou escreva a letra da música.');
       return;
     }
+    const same = findSameSong(await db.songs.toArray(), draft, original?.id);
+    if (
+      same &&
+      !confirm(
+        `Já existe a música “${same.title}”${same.artist ? ` — ${same.artist}` : ''}.\n\n` +
+          `OK = salvar mesmo assim (ficam as duas)\nCancelar = voltar e conferir`,
+      )
+    )
+      return;
     setSaving(true);
     try {
       const saved = original ? await updateSong(draft) : await createSong(draft);
