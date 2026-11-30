@@ -1,0 +1,25 @@
+# Blueprint do Render: cria a API a partir deste repositório (New → Blueprint).
+# Os valores marcados com "sync: false" são pedidos na hora (não ficam no Git).
+services:
+  - type: web
+    name: cifras-louvor-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/saude
+    autoDeploy: true
+    envVars:
+      - key: ConnectionStrings__Padrao
+        sync: false # URL do Neon: postgresql://usuario:senha@host/banco?sslmode=require
+      - key: Jwt__Chave
+        generateValue: true # chave secreta dos logins, gerada pelo Render
+      - key: Cors__Origens
+        sync: false # endereço do app na Vercel, ex.: https://organizador-cifras.vercel.app
+      - key: Admin__Nome
+        sync: false
+      - key: Admin__Email
+        sync: false # e-mail do primeiro administrador (você)
+      - key: Admin__Senha
+        sync: false # senha provisória: o app pede para trocar no primeiro login

@@ -27,3 +27,13 @@ export function formatDate(iso: string): string {
   const date = new Date(y, m - 1, d);
   return date.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 }
+
+/** "há 5 min", "há 2 h", "ontem"... */
+export function timeAgo(ms: number): string {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'agora há pouco';
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  const d = Math.round(s / 86400);
+  return d === 1 ? 'ontem' : `há ${d} dias`;
+}

@@ -1,28 +1,10 @@
-// Compartilhamento sem servidor: por link (dados comprimidos no próprio link)
-// ou por arquivo .json (ex.: enviado no grupo do WhatsApp).
+// Compartilhar: link para abrir no app (todos têm login) e arquivo de backup.
 
-import LZString from 'lz-string';
-import { db } from './db';
-import type { Setlist, SharePayload, Song } from './types';
+import type { SharePayload } from './types';
 
-export async function payloadForSetlist(setlist: Setlist): Promise<SharePayload> {
-  const ids = [...new Set(setlist.items.map((i) => i.songId))];
-  const songs = (await db.songs.bulkGet(ids)).filter((s): s is Song => !!s);
-  return { app: 'cifras-louvor', v: 1, setlists: [setlist], songs };
-}
-
-export function payloadForSongs(songs: Song[]): SharePayload {
-  return { app: 'cifras-louvor', v: 1, setlists: [], songs };
-}
-
-export function encodePayload(payload: SharePayload): string {
-  return LZString.compressToEncodedURIComponent(JSON.stringify(payload));
-}
-
-export function decodePayload(data: string): SharePayload {
-  const json = LZString.decompressFromEncodedURIComponent(data);
-  if (!json) throw new Error('Link inválido ou incompleto.');
-  return validatePayload(JSON.parse(json));
+/** Link direto para uma tela do app (ex.: "/repertorios/abc/tocar"). */
+export function appLink(route: string): string {
+  return `${location.origin}${location.pathname}#${route}`;
 }
 
 export function validatePayload(obj: unknown): SharePayload {
@@ -31,11 +13,6 @@ export function validatePayload(obj: unknown): SharePayload {
     throw new Error('Este arquivo não é do Cifras Louvor.');
   }
   return p as SharePayload;
-}
-
-export function shareLink(payload: SharePayload): string {
-  const base = location.origin + location.pathname;
-  return `${base}#/importar?d=${encodePayload(payload)}`;
 }
 
 function slugify(s: string) {
@@ -93,4 +70,12 @@ export async function shareFile(title: string, file: File): Promise<ShareResult>
 
 export async function readPayloadFile(file: File): Promise<SharePayload> {
   return validatePayload(JSON.parse(await file.text()));
+}
+
+/** Compartilha o link de uma tela e avisa o resultado. */
+export async function shareAppLink(title: string, route: string) {
+  const url = appLink(route);
+  const r = await shareUrl(title, url);
+  if (r === 'copied') alert('Link copiado. Cole no grupo do WhatsApp.');
+  if (r === 'manual') prompt('Copie o link:', url);
 }

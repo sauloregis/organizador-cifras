@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { db, deleteSong, newId, saveSong } from '../lib/db';
+import { ApiError } from '../lib/api';
+import { db, newId } from '../lib/db';
+import { createSong, errorText, removeSong, updateSong } from '../lib/repo';
+import { songFromServer } from '../lib/sync';
 import { parseSongText, songToText, type ParsedSongText } from '../lib/songText';
 import { autoSection, hasSectionHeaders } from '../lib/autoSection';
 import { isEmptySection, linesToContent, modelToSections, sectionsToModel, type ESection } from '../lib/editorModel';
@@ -9,7 +12,7 @@ import { MAJOR_KEYS, MINOR_KEYS } from '../lib/chords';
 import { useTapTempo } from '../lib/hooks';
 import { usePrefs } from '../lib/prefs';
 import type { Song } from '../lib/types';
-import { PageHeader } from '../components/Layout';
+import { PageHeader, useCanEditNow } from '../components/Layout';
 import { ArrangementEditor } from '../components/ArrangementEditor';
 import { SectionsEditor, type StructureOp } from '../components/SectionsEditor';
 import { SongBody } from '../components/SongBody';
@@ -54,6 +57,8 @@ export function SongEditPage() {
   const [original, setOriginal] = useState<Song | null>(null);
   const [loaded, setLoaded] = useState(!id);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const { canEditNow } = useCanEditNow();
 
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
@@ -77,24 +82,26 @@ export function SongEditPage() {
       return;
     }
     db.songs.get(id).then((s) => {
-      if (s) {
-        setOriginal(s);
-        setTitle(s.title);
-        setArtist(s.artist ?? '');
-        setKey(s.key);
-        setBpm(s.bpm ? String(s.bpm) : '');
-        setBeatsPerBar(s.beatsPerBar ?? 4);
-        setNotes(s.notes ?? '');
-        setModel(sectionsToModel(s.sections));
-        setArrangement(s.arrangement);
-        setTextOrder(s.arrangement);
-        setTouched(true);
-        seen.current = new Set(s.sections.map((x) => x.id));
-      }
+      if (s) load(s);
       setLoaded(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const load = (s: Song) => {
+    setOriginal(s);
+    setTitle(s.title);
+    setArtist(s.artist ?? '');
+    setKey(s.key);
+    setBpm(s.bpm ? String(s.bpm) : '');
+    setBeatsPerBar(s.beatsPerBar ?? 4);
+    setNotes(s.notes ?? '');
+    setModel(sectionsToModel(s.sections));
+    setArrangement(s.arrangement);
+    setTextOrder(s.arrangement);
+    setTouched(true);
+    seen.current = new Set(s.sections.map((x) => x.id));
+  };
 
   /** Aplica o resultado da leitura do texto ao modelo, à ordem e aos campos vazios. */
   const applyParsed = (parsed: ParsedSongText, opts: { resetOrder?: boolean; title?: string; artist?: string } = {}) => {
@@ -190,6 +197,7 @@ export function SongEditPage() {
     arrangement: arrangement.filter((x) => validIds.has(x)),
     createdAt: original?.createdAt ?? Date.now(),
     updatedAt: Date.now(),
+    version: original?.version ?? 0,
   };
 
   const save = async () => {
@@ -201,22 +209,51 @@ export function SongEditPage() {
       alert('Cole a cifra, importe um PDF ou escreva a letra da música.');
       return;
     }
-    await saveSong(draft);
-    navigate(`/musicas/${draft.id}`, { replace: true });
+    setSaving(true);
+    try {
+      const saved = original ? await updateSong(draft) : await createSong(draft);
+      navigate(`/musicas/${saved.id}`, { replace: true });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.current) {
+        const current = songFromServer(e.current);
+        const who = current.updatedBy ?? 'Outra pessoa';
+        const overwrite = confirm(
+          `${who} salvou esta música enquanto você editava.\n\n` +
+            `OK = salvar a SUA versão por cima da dela\nCancelar = descartar suas alterações e ver a versão dela`,
+        );
+        if (overwrite) {
+          try {
+            const saved = await updateSong({ ...draft, version: current.version });
+            navigate(`/musicas/${saved.id}`, { replace: true });
+          } catch (e2) {
+            alert(errorText(e2));
+          }
+        } else {
+          load(current);
+          setMode('visual');
+        }
+      } else if (e instanceof ApiError && e.status === 404) {
+        alert('Esta música foi excluída por outra pessoa.');
+        navigate('/musicas', { replace: true });
+      } else {
+        alert('Não foi possível salvar: ' + errorText(e));
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const remove = async () => {
     if (!original) return;
     const used = (await db.setlists.toArray()).filter((sl) => sl.items.some((i) => i.songId === original.id));
     const warn = used.length ? `\n\nEla está em ${used.length} repertório(s) e será removida deles.` : '';
-    if (!confirm(`Excluir “${original.title}” deste aparelho?${warn}`)) return;
-    await db.transaction('rw', db.songs, db.setlists, async () => {
-      for (const sl of used) {
-        await db.setlists.put({ ...sl, items: sl.items.filter((i) => i.songId !== original.id), updatedAt: Date.now() });
-      }
-      await deleteSong(original.id);
-    });
-    navigate('/musicas', { replace: true });
+    if (!confirm(`Excluir “${original.title}” para todos?${warn}`)) return;
+    try {
+      await removeSong(original.id);
+      navigate('/musicas', { replace: true });
+    } catch (e) {
+      alert('Não foi possível excluir: ' + errorText(e));
+    }
   };
 
   if (!loaded) return null;
@@ -226,10 +263,12 @@ export function SongEditPage() {
   return (
     <>
       <PageHeader title={original ? 'Editar música' : 'Nova música'} back={() => navigate(-1)}>
-        <button className="btn primary sm" onClick={save}>
-          <Icon name="check" size={18} /> Salvar
+        <button className="btn primary sm" onClick={save} disabled={!canEditNow || saving}>
+          <Icon name="check" size={18} /> {saving ? 'Salvando…' : 'Salvar'}
         </button>
       </PageHeader>
+      {!canEditNow && <p className="notice">Sem conexão: para salvar, conecte-se à internet.</p>}
+      {original?.updatedBy && <p className="muted small">Última alteração: {original.updatedBy}</p>}
 
       <div className="form">
         <label>
@@ -398,7 +437,7 @@ export function SongEditPage() {
         </label>
 
         {original && (
-          <button className="btn danger" onClick={remove}>
+          <button className="btn danger" onClick={remove} disabled={!canEditNow}>
             <Icon name="trash" size={18} /> Excluir música
           </button>
         )}

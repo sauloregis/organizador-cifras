@@ -2,20 +2,20 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { payloadForSongs } from '../lib/share';
+import { canEdit, useSession } from '../lib/session';
+import { shareAppLink } from '../lib/share';
 import { Stage } from '../components/Stage';
-import { ShareDialog } from '../components/ShareDialog';
 import { Icon } from '../components/Icon';
 
 export function SongViewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const song = useLiveQuery(() => db.songs.get(id!), [id]);
+  const editor = canEdit(useSession()?.user.role);
+  const song = useLiveQuery(() => db.songs.get(id!).then((s) => s ?? null), [id]);
   const [toKey, setToKey] = useState<string>();
-  const [sharing, setSharing] = useState(false);
 
   if (song === undefined) return null;
-  if (song === null || !song) {
+  if (song === null) {
     return (
       <div className="empty-state">
         <p>Música não encontrada.</p>
@@ -27,24 +27,23 @@ export function SongViewPage() {
   }
 
   return (
-    <>
-      <Stage
-        title={song.title}
-        entries={[{ id: song.id, song, toKey }]}
-        onBack={() => navigate('/musicas')}
-        onKeyChange={(_, k) => setToKey(k)}
-        actions={
-          <>
-            <button className="icon-btn" onClick={() => setSharing(true)} aria-label="Compartilhar">
-              <Icon name="share" />
-            </button>
+    <Stage
+      title={song.title}
+      entries={[{ id: song.id, song, toKey }]}
+      onBack={() => navigate('/musicas')}
+      onKeyChange={(_, k) => setToKey(k)}
+      actions={
+        <>
+          <button className="icon-btn" onClick={() => shareAppLink(song.title, `/musicas/${song.id}`)} aria-label="Compartilhar">
+            <Icon name="share" />
+          </button>
+          {editor && (
             <button className="icon-btn" onClick={() => navigate(`/musicas/${song.id}/editar`)} aria-label="Editar">
               <Icon name="edit" />
             </button>
-          </>
-        }
-      />
-      {sharing && <ShareDialog title={song.title} payload={payloadForSongs([song])} onClose={() => setSharing(false)} />}
-    </>
+          )}
+        </>
+      }
+    />
   );
 }

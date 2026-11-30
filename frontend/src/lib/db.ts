@@ -1,25 +1,58 @@
-// Armazenamento local no próprio aparelho (IndexedDB). Sem servidor, sem internet.
+// Cópia local (IndexedDB) das músicas e repertórios do servidor.
+// É ela que as telas leem: assim tudo funciona sem internet, com a última versão baixada.
 
 import Dexie, { type Table } from 'dexie';
 import type { Setlist, SharePayload, Song } from './types';
 
+interface Meta {
+  key: string;
+  value: unknown;
+}
+
 class CifrasDB extends Dexie {
   songs!: Table<Song, string>;
   setlists!: Table<Setlist, string>;
+  meta!: Table<Meta, string>;
 
   constructor() {
-    super('cifras-louvor');
+    // Nome diferente do banco da versão antiga (só no celular), que fica separado até ser enviado/apagado.
+    super('cifras-louvor-servidor');
     this.version(1).stores({
       songs: 'id, title, updatedAt',
       setlists: 'id, date, updatedAt',
+      meta: 'key',
     });
   }
 }
 
 export const db = new CifrasDB();
 
+export async function getMeta<T>(key: string): Promise<T | undefined> {
+  return (await db.meta.get(key))?.value as T | undefined;
+}
+
+export async function setMeta(key: string, value: unknown): Promise<void> {
+  await db.meta.put({ key, value });
+}
+
+/** Apaga a cópia local (ao sair da conta). */
+export async function clearLocalData(): Promise<void> {
+  await db.transaction('rw', db.songs, db.setlists, db.meta, async () => {
+    await db.songs.clear();
+    await db.setlists.clear();
+    await db.meta.clear();
+  });
+}
+
+/** Identificador único (o mesmo formato que o servidor usa). */
 export function newId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // navegadores antigos / http sem cadeado
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
 /** Pede ao navegador para não apagar os dados quando faltar espaço. */
@@ -33,64 +66,6 @@ export async function requestPersistentStorage(): Promise<boolean> {
     /* navegador sem suporte */
   }
   return false;
-}
-
-export async function saveSong(song: Song): Promise<void> {
-  await db.songs.put({ ...song, updatedAt: Date.now() });
-}
-
-export async function saveSetlist(setlist: Setlist): Promise<void> {
-  await db.setlists.put({ ...setlist, updatedAt: Date.now() });
-}
-
-export async function deleteSong(id: string): Promise<void> {
-  await db.songs.delete(id);
-}
-
-export async function deleteSetlist(id: string): Promise<void> {
-  await db.setlists.delete(id);
-}
-
-export type ImportStatus = 'new' | 'update' | 'same' | 'older';
-
-export interface ImportPlan {
-  songs: { song: Song; status: ImportStatus }[];
-  setlists: { setlist: Setlist; status: ImportStatus }[];
-}
-
-function statusFor(local: { updatedAt: number } | undefined, incoming: { updatedAt: number }): ImportStatus {
-  if (!local) return 'new';
-  if (incoming.updatedAt > local.updatedAt) return 'update';
-  if (incoming.updatedAt === local.updatedAt) return 'same';
-  return 'older';
-}
-
-export async function planImport(payload: SharePayload): Promise<ImportPlan> {
-  const songs = await Promise.all(
-    payload.songs.map(async (song) => ({ song, status: statusFor(await db.songs.get(song.id), song) })),
-  );
-  const setlists = await Promise.all(
-    payload.setlists.map(async (setlist) => ({
-      setlist,
-      status: statusFor(await db.setlists.get(setlist.id), setlist),
-    })),
-  );
-  return { songs, setlists };
-}
-
-/**
- * Aplica a importação mantendo as datas originais (para que todos tenham a mesma versão).
- * `overwriteOlder` também substitui itens locais mais novos que os recebidos.
- */
-export async function applyImport(plan: ImportPlan, overwriteOlder: boolean): Promise<number> {
-  const accept = (s: ImportStatus) => s === 'new' || s === 'update' || (overwriteOlder && s === 'older');
-  const songs = plan.songs.filter((x) => accept(x.status)).map((x) => x.song);
-  const setlists = plan.setlists.filter((x) => accept(x.status)).map((x) => x.setlist);
-  await db.transaction('rw', db.songs, db.setlists, async () => {
-    await db.songs.bulkPut(songs);
-    await db.setlists.bulkPut(setlists);
-  });
-  return songs.length + setlists.length;
 }
 
 export async function exportAll(): Promise<SharePayload> {

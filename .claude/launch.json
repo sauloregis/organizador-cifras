@@ -4,8 +4,14 @@
     {
       "name": "cifras-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],
+      "runtimeArgs": ["--prefix", "frontend", "run", "dev", "--", "--port", "5173", "--strictPort"],
       "port": 5173
+    },
+    {
+      "name": "cifras-api-memoria",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "backend/CifrasLouvor.Api", "--launch-profile", "memoria"],
+      "port": 5124
     }
   ]
 }

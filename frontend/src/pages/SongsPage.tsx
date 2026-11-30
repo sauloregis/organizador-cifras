@@ -5,13 +5,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { byTitle, normalizeSearch } from '../lib/util';
-import { PageHeader } from '../components/Layout';
+import { PageHeader, useCanEditNow } from '../components/Layout';
 import { Icon } from '../components/Icon';
 
 export function SongsPage() {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const { allowed, canEditNow } = useCanEditNow();
   const pdfInput = useRef<HTMLInputElement>(null);
 
   const onPdf = async (file: File | undefined) => {
@@ -40,7 +41,9 @@ export function SongsPage() {
   return (
     <>
       <PageHeader title="Músicas">
-        <button className="btn sm" onClick={() => pdfInput.current?.click()} disabled={busy}>
+        {allowed && (
+        <>
+        <button className="btn sm" onClick={() => pdfInput.current?.click()} disabled={busy || !canEditNow}>
           <Icon name="pdf" size={18} /> {busy ? 'Lendo…' : 'PDF'}
         </button>
         <input
@@ -53,9 +56,11 @@ export function SongsPage() {
             e.target.value = '';
           }}
         />
-        <button className="btn primary sm" onClick={() => navigate('/musicas/nova')}>
+        <button className="btn primary sm" onClick={() => navigate('/musicas/nova')} disabled={!canEditNow}>
           <Icon name="plus" size={18} /> Nova
         </button>
+        </>
+        )}
       </PageHeader>
       <input
         className="search"
@@ -67,9 +72,12 @@ export function SongsPage() {
       {songs && songs.length === 0 && (
         <div className="empty-state">
           <p>Nenhuma música ainda.</p>
-          <p className="muted small">
-            Toque em <b>Nova</b> e cole a cifra (por exemplo, copiada do Cifra Club), ou em <b>PDF</b> para importar um arquivo.
-          </p>
+          {allowed && (
+            <p className="muted small">
+              Toque em <b>Nova</b> e cole a cifra (por exemplo, copiada do Cifra Club), ou em <b>PDF</b> para importar um
+              arquivo.
+            </p>
+          )}
         </div>
       )}
       <ul className="list">

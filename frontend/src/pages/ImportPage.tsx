@@ -1,89 +1,89 @@
-import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { applyImport, planImport, type ImportPlan, type ImportStatus } from '../lib/db';
-import { decodePayload } from '../lib/share';
+import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { discardLegacy, uploadPayload } from '../lib/legacy';
+import { errorText } from '../lib/repo';
 import type { SharePayload } from '../lib/types';
-import { formatDate } from '../lib/util';
-import { PageHeader } from '../components/Layout';
+import { byTitle, formatDate } from '../lib/util';
+import { PageHeader, useCanEditNow } from '../components/Layout';
 import { Icon } from '../components/Icon';
 
-const STATUS: Record<ImportStatus, string> = {
-  new: 'nova',
-  update: 'atualizar',
-  same: 'já tenho',
-  older: 'a minha é mais nova',
-};
+export interface ImportPageState {
+  payload: SharePayload;
+  /** Veio da versão antiga do app (dados guardados só neste aparelho). */
+  legacy?: boolean;
+}
 
+/** Envia para o servidor músicas e repertórios de um arquivo de backup ou da versão antiga do app. */
 export function ImportPage() {
-  const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const [plan, setPlan] = useState<ImportPlan | null>(null);
+  const { canEditNow } = useCanEditNow();
+  const state = location.state as ImportPageState | null;
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [overwrite, setOverwrite] = useState(false);
 
-  useEffect(() => {
+  if (!state?.payload) {
+    return (
+      <>
+        <PageHeader title="Enviar para o servidor" back={() => navigate('/ajustes')} />
+        <p className="notice">Nada para enviar. Escolha um arquivo em Ajustes.</p>
+      </>
+    );
+  }
+  const { payload, legacy } = state;
+
+  const upload = async () => {
+    setBusy(true);
+    setError('');
     try {
-      const fromState = (location.state as { payload?: SharePayload } | null)?.payload;
-      const data = params.get('d');
-      const payload = fromState ?? (data ? decodePayload(data) : null);
-      if (!payload) throw new Error('Nada para importar.');
-      planImport(payload).then(setPlan, (e) => setError(String(e.message ?? e)));
+      const r = await uploadPayload(payload);
+      if (legacy) await discardLegacy();
+      const repetidas = payload.songs.length - r.songs;
+      alert(
+        `Pronto! ${r.songs} música(s) e ${r.setlists} repertório(s) enviados.` +
+          (repetidas > 0 ? `\n${repetidas} música(s) já existiam no servidor e não foram duplicadas.` : ''),
+      );
+      navigate('/musicas', { replace: true });
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
     }
-  }, [params, location.state]);
-
-  const doImport = async () => {
-    if (!plan) return;
-    await applyImport(plan, overwrite);
-    // limpa o link da barra de endereço
-    const sl = plan.setlists[0]?.setlist;
-    navigate(sl ? `/repertorios/${sl.id}` : plan.songs.length === 1 ? `/musicas/${plan.songs[0].song.id}` : '/musicas', {
-      replace: true,
-    });
   };
-
-  const hasOlder = plan && [...plan.songs, ...plan.setlists].some((x) => x.status === 'older');
-  const nothingNew =
-    plan && ![...plan.songs, ...plan.setlists].some((x) => x.status === 'new' || x.status === 'update') && !overwrite;
 
   return (
     <>
-      <PageHeader title="Importar" back={() => navigate('/', { replace: true })} />
-      {error && <p className="notice error">{error}</p>}
-      {plan && (
-        <div className="form">
-          {plan.setlists.map(({ setlist, status }) => (
-            <div key={setlist.id} className="item-card">
-              <div className="row-title">{setlist.name}</div>
-              <div className="muted small">
-                {formatDate(setlist.date)} · {setlist.items.length} músicas · <b>{STATUS[status]}</b>
-              </div>
+      <PageHeader title="Enviar para o servidor" back={() => navigate('/ajustes')} />
+      <div className="form">
+        <p className="muted small">
+          {payload.songs.length} música(s) e {payload.setlists.length} repertório(s). Músicas com o mesmo nome e artista de
+          uma que já está no servidor não são duplicadas.
+        </p>
+        {payload.setlists.map((sl) => (
+          <div key={sl.id} className="item-card">
+            <div className="row-title">{sl.name}</div>
+            <div className="muted small">
+              {formatDate(sl.date)} · {sl.items.length} músicas
             </div>
+          </div>
+        ))}
+        <ul className="list">
+          {[...payload.songs].sort(byTitle).map((song) => (
+            <li key={song.id} className="list-row">
+              <div className="grow">
+                <div className="row-title">{song.title}</div>
+                {song.artist && <div className="muted small">{song.artist}</div>}
+              </div>
+              {song.key && <span className="pill">{song.key}</span>}
+            </li>
           ))}
-          <ul className="list">
-            {plan.songs.map(({ song, status }) => (
-              <li key={song.id} className="list-row">
-                <div className="grow">
-                  <div className="row-title">{song.title}</div>
-                  {song.artist && <div className="muted small">{song.artist}</div>}
-                </div>
-                <span className={`pill${status === 'new' || status === 'update' ? ' accent' : ''}`}>{STATUS[status]}</span>
-              </li>
-            ))}
-          </ul>
-          {hasOlder && (
-            <label className="check">
-              <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
-              Substituir também as que eu alterei depois (fico com a versão recebida)
-            </label>
-          )}
-          <button className="btn primary block" onClick={doImport}>
-            <Icon name="check" /> {nothingNew ? 'Abrir' : 'Salvar neste aparelho'}
-          </button>
-        </div>
-      )}
+        </ul>
+        {error && <p className="notice error">{error}</p>}
+        {!canEditNow && <p className="notice">Sem conexão: conecte-se à internet para enviar.</p>}
+        <button className="btn primary block" onClick={upload} disabled={busy || !canEditNow}>
+          <Icon name="check" /> {busy ? 'Enviando…' : 'Enviar para todos'}
+        </button>
+      </div>
     </>
   );
 }

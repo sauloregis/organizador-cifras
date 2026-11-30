@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CifrasLouvor.Api.Tests/CifrasLouvor.Api.Tests.csproj" />
+  <Project Path="CifrasLouvor.Api/CifrasLouvor.Api.csproj" />
+</Solution>

@@ -31,6 +31,10 @@ export interface Song {
   arrangement: string[];
   createdAt: number;
   updatedAt: number;
+  /** Versão no servidor (controle de edição simultânea). */
+  version: number;
+  /** Nome de quem alterou por último. */
+  updatedBy?: string;
 }
 
 export interface SetlistItem {
@@ -52,11 +56,25 @@ export interface Setlist {
   items: SetlistItem[];
   createdAt: number;
   updatedAt: number;
+  version: number;
+  updatedBy?: string;
 }
 
+/** Arquivo de backup (e formato da versão antiga, que guardava tudo só no celular). */
 export interface SharePayload {
   app: 'cifras-louvor';
   v: 1;
   setlists: Setlist[];
   songs: Song[];
+}
+
+export type Role = 'Administrador' | 'Editor' | 'Leitor';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  active: boolean;
+  mustChangePassword: boolean;
 }

@@ -1,54 +1,100 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, deleteSetlist, newId, saveSetlist } from '../lib/db';
-import { payloadForSetlist } from '../lib/share';
+import { ApiError } from '../lib/api';
+import { db, newId } from '../lib/db';
+import { errorText, removeSetlist, updateSetlist } from '../lib/repo';
+import { shareAppLink } from '../lib/share';
+import { setlistFromServer } from '../lib/sync';
 import { byTitle, normalizeSearch } from '../lib/util';
-import type { Setlist, SetlistItem, SharePayload, Song } from '../lib/types';
-import { PageHeader } from '../components/Layout';
+import type { Setlist, SetlistItem, Song } from '../lib/types';
+import { PageHeader, useCanEditNow } from '../components/Layout';
 import { KeyPicker } from '../components/KeyPicker';
 import { ArrangementEditor } from '../components/ArrangementEditor';
-import { ShareDialog } from '../components/ShareDialog';
 import { Icon } from '../components/Icon';
 import { SortableList } from '../components/SortableList';
 
 const sameOrder = (a?: string[], b?: string[]) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
+type SaveState = { kind: 'saved' | 'saving' } | { kind: 'error'; message: string };
+
 export function SetlistEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { allowed, canEditNow } = useCanEditNow();
   const [setlist, setSetlist] = useState<Setlist | null>(null);
-  const [missing, setMissing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [openItem, setOpenItem] = useState<string | null>(null);
-  const [share, setShare] = useState<SharePayload | null>(null);
+  const [save, setSave] = useState<SaveState>({ kind: 'saved' });
   const songs = useLiveQuery(() => db.songs.toArray(), []);
   const songMap = new Map((songs ?? []).map((s) => [s.id, s]));
+  const stored = useLiveQuery(() => db.setlists.get(id!).then((s) => s ?? null), [id]);
 
+  // Salvamento automático: as alterações esperam um pouco e vão para o servidor uma de cada vez,
+  // sempre com a versão mais recente (senão o servidor acusaria conflito com a nossa própria gravação).
   const pending = useRef<Setlist | null>(null);
+  const saving = useRef<Promise<void> | null>(null);
+  const version = useRef(0);
   const timer = useRef<number | undefined>(undefined);
 
+  // Carrega e acompanha alterações feitas por outras pessoas (chegam pela sincronização).
   useEffect(() => {
-    db.setlists.get(id!).then((s) => (s ? setSetlist(s) : setMissing(true)));
-  }, [id]);
-
-  const flush = async () => {
-    window.clearTimeout(timer.current);
-    if (pending.current) {
-      const s = pending.current;
-      pending.current = null;
-      await saveSetlist(s);
+    if (!stored) return;
+    if (!setlist || (stored.version > version.current && !pending.current && !saving.current)) {
+      version.current = stored.version;
+      setSetlist(stored);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stored]);
+
+  const flush = async (): Promise<void> => {
+    window.clearTimeout(timer.current);
+    if (saving.current) await saving.current;
+    const s = pending.current;
+    if (!s) return;
+    pending.current = null;
+    setSave({ kind: 'saving' });
+    let failed = false;
+    saving.current = (async () => {
+      try {
+        const saved = await updateSetlist({ ...s, version: version.current });
+        version.current = saved.version;
+        if (!pending.current) setSave({ kind: 'saved' });
+      } catch (e) {
+        failed = true;
+        if (e instanceof ApiError && e.status === 409 && e.current) {
+          const current = setlistFromServer(e.current);
+          version.current = current.version;
+          pending.current = null;
+          setSetlist(current);
+          setSave({ kind: 'saved' });
+          alert(
+            `${current.updatedBy ?? 'Outra pessoa'} alterou este repertório agora há pouco. A tela foi atualizada com a versão mais nova; refaça a sua última alteração.`,
+          );
+        } else if (e instanceof ApiError && e.status === 404) {
+          alert('Este repertório foi excluído por outra pessoa.');
+          navigate('/repertorios', { replace: true });
+        } else {
+          pending.current = pending.current ?? s;
+          setSave({ kind: 'error', message: errorText(e) });
+        }
+      } finally {
+        saving.current = null;
+      }
+    })();
+    await saving.current;
+    if (!failed && pending.current) return flush();
   };
-  useEffect(() => () => void flush(), []);
+  useEffect(() => () => void flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (fn: (s: Setlist) => Setlist) => {
+    if (!canEditNow) return;
     setSetlist((prev) => {
       if (!prev) return prev;
       const next = fn(prev);
       pending.current = next;
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(flush, 400);
+      timer.current = window.setTimeout(flush, 600);
       return next;
     });
   };
@@ -59,7 +105,8 @@ export function SetlistEditPage() {
   const addSong = (song: Song) =>
     update((s) => ({ ...s, items: [...s.items, { id: newId(), songId: song.id }] }));
 
-  if (missing) {
+  if (!allowed) return <Navigate to={`/repertorios/${id}/tocar`} replace />;
+  if (stored === null && !setlist) {
     return (
       <div className="empty-state">
         <p>Repertório não encontrado.</p>
@@ -76,24 +123,28 @@ export function SetlistEditPage() {
     navigate(`/repertorios/${setlist.id}/tocar`);
   };
 
-  const openShare = async () => {
+  const share = async () => {
     await flush();
-    const fresh = await db.setlists.get(setlist.id);
-    if (fresh) setShare(await payloadForSetlist(fresh));
+    await shareAppLink(setlist.name, `/repertorios/${setlist.id}/tocar`);
   };
 
   const remove = async () => {
-    if (!confirm(`Excluir o repertório “${setlist.name}”? As músicas continuam salvas.`)) return;
+    if (!confirm(`Excluir o repertório “${setlist.name}” para todos? As músicas continuam salvas.`)) return;
     window.clearTimeout(timer.current);
     pending.current = null;
-    await deleteSetlist(setlist.id);
-    navigate('/repertorios', { replace: true });
+    try {
+      await removeSetlist(setlist.id);
+      navigate('/repertorios', { replace: true });
+    } catch (e) {
+      alert(errorText(e));
+    }
   };
 
   return (
     <>
       <PageHeader title="Repertório" back={() => navigate('/repertorios')}>
-        <button className="icon-btn" onClick={openShare} aria-label="Compartilhar">
+        <SaveIndicator state={save} onRetry={flush} />
+        <button className="icon-btn" onClick={share} aria-label="Compartilhar">
           <Icon name="share" />
         </button>
         <button className="btn primary sm" onClick={play} disabled={setlist.items.length === 0}>
@@ -101,6 +152,8 @@ export function SetlistEditPage() {
         </button>
       </PageHeader>
 
+      {!canEditNow && <p className="notice">Sem conexão: dá para ver, mas não alterar.</p>}
+      <fieldset className="plain" disabled={!canEditNow}>
       <div className="form">
         <div className="form-row">
           <label className="grow">
@@ -199,6 +252,8 @@ export function SetlistEditPage() {
       <button className="btn danger" style={{ marginTop: 32 }} onClick={remove}>
         <Icon name="trash" size={18} /> Excluir repertório
       </button>
+      </fieldset>
+      {setlist.updatedBy && <p className="muted small">Última alteração: {setlist.updatedBy}</p>}
 
       {picking && (
         <SongPicker
@@ -212,9 +267,20 @@ export function SetlistEditPage() {
           }}
         />
       )}
-      {share && <ShareDialog title={setlist.name} payload={share} onClose={() => setShare(null)} />}
     </>
   );
+}
+
+function SaveIndicator({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  if (state.kind === 'saving') return <span className="muted small">Salvando…</span>;
+  if (state.kind === 'error') {
+    return (
+      <button className="btn sm danger" onClick={onRetry} title={state.message}>
+        Não salvou · tentar de novo
+      </button>
+    );
+  }
+  return null;
 }
 
 function SongPicker({

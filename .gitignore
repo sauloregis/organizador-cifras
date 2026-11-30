@@ -4,3 +4,15 @@ dev-dist
 *.local
 *.tsbuildinfo
 .claude/settings.local.json
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# segredos locais
+.env
+.env.*
+!.env.example

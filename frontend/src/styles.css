@@ -1036,3 +1036,75 @@ li.dragging,
   padding: 8px;
   border-radius: 8px;
 }
+
+/* ---------- login ---------- */
+
+.auth {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.auth-brand h1 {
+  color: var(--text);
+  font-size: 1.5rem;
+}
+.center {
+  text-align: center;
+}
+
+/* ---------- avisos de conexão ---------- */
+
+.status-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg3);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.status-bar.error {
+  color: var(--danger);
+}
+
+/* fieldset usado só para desativar um formulário inteiro (sem internet) */
+fieldset.plain {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.plain:disabled {
+  opacity: 0.6;
+}
+
+.inline.wrap {
+  flex-wrap: wrap;
+}
+
+.credentials {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg3);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  user-select: all;
+}

@@ -1,7 +1,8 @@
 # Cifras Louvor
 
 App de cifras para o grupo de louvor: repertório do domingo em sequência, troca de tom,
-modo só letra para os vocais, rolagem automática e compartilhamento — **funciona sem internet**.
+modo só letra para os vocais, rolagem automática — com login, músicas compartilhadas por todos e
+**leitura sem internet**.
 
 ## Arquitetura
 
@@ -9,37 +10,39 @@ modo só letra para os vocais, rolagem automática e compartilhamento — **func
 ┌──────────────── Celular / PC (navegador) ────────────────┐
 │  PWA React + TypeScript (Vite)                            │
 │   ├─ Service Worker  → guarda o app para uso offline      │
-│   ├─ IndexedDB (Dexie) → músicas e repertórios            │
-│   └─ localStorage    → preferências (fonte, tema, modo)   │
+│   ├─ IndexedDB (Dexie) → cópia local das músicas          │
+│   └─ localStorage    → login e preferências (fonte, tema) │
 └───────────────────────────────────────────────────────────┘
-        ▲ arquivos estáticos (1ª vez / atualizações)
-        │
-  Hospedagem estática grátis (GitHub Pages, Netlify, Vercel, Cloudflare Pages)
-
-Compartilhar = link com os dados comprimidos dentro dele (lz-string) ou arquivo .json
-→ não existe servidor nem banco de dados.
+        ▲ arquivos estáticos (Vercel)      ▲ JSON + login (JWT)
+        │                                  │
+   Vercel (grátis)                 API ASP.NET Core (Render) ──► Postgres (Neon)
 ```
 
-**Por que não C# no backend (por enquanto):** com ~20 usuários, dados pequenos (texto) e a exigência de
-funcionar offline, um servidor só adicionaria custo e um ponto de falha. Cada celular tem sua cópia.
-Se no futuro vocês quiserem **sincronização ao vivo** (o líder muda a música e todos acompanham),
-aí sim entra um backend ASP.NET Core + SignalR — o front já está organizado para isso.
+- **Ler funciona sem internet**: o app guarda a última versão baixada e sincroniza sozinho ao abrir,
+  ao voltar para o app, ao reconectar e a cada 2 minutos (baixa só o que mudou).
+- **Editar exige internet**: as gravações vão direto para o servidor. Se duas pessoas editarem a mesma
+  música ao mesmo tempo, quem salvar por último é avisado e escolhe o que fazer.
+- **Perfis**: Administrador (tudo + pessoas), Editor (músicas e repertórios), Leitor (só vê).
+- Tom, tamanho da letra, modo só letra e rolagem são **de cada aparelho** (não mudam para os outros).
+- O backend está em [`../backend`](../backend/README.md).
 
 ## Rodando
 
 ```bash
 npm install
-npm run dev      # abre em http://localhost:5173 (e no IP da rede, para testar no celular)
-npm test         # testes do motor de cifras/transposição
-npm run build    # gera a pasta dist/ para publicar
+npm run dev      # http://localhost:5173 — usa a API em http://localhost:5124
+npm test         # testes do motor de cifras/transposição/PDF
+npm run build    # gera a pasta dist/
 ```
 
-> O modo offline e o "instalar na tela inicial" só funcionam na versão publicada (HTTPS) ou em `localhost`.
+Para testar sem banco de dados, suba a API em memória (ver README do backend) e entre com
+`admin@cifras.local` / `admin123`.
 
-## Publicando (grátis)
+## Publicando (Vercel)
 
-Qualquer hospedagem estática serve; a pasta a publicar é `dist/`. Exemplo com Netlify:
-arraste a pasta `dist` em https://app.netlify.com/drop. Com GitHub Pages, publique `dist/` via Actions.
+Na Vercel: **Root Directory = `frontend`** e a variável de ambiente
+`VITE_API_URL=https://SEU-SERVICO.onrender.com` (endereço da API no Render). Faça um novo deploy
+depois de mudar a variável.
 
 ## Formato da cifra
 
@@ -93,8 +96,13 @@ src/
   lib/autoSection.ts separação e classificação automática das partes
   lib/editorModel.ts modelo do editor visual (linhas e acordes com posição)
   components/SectionsEditor  editor visual com arrastar e soltar
-  lib/db.ts          IndexedDB, importação com controle de versão
-  lib/share.ts       link comprimido, arquivo, menu de compartilhar do celular
+  lib/api.ts         chamadas à API (token, erros, servidor "dormindo")
+  lib/session.ts     login guardado no aparelho e perfis
+  lib/sync.ts        sincronização incremental com o servidor
+  lib/repo.ts        gravações (servidor primeiro, depois a cópia local)
+  lib/db.ts          IndexedDB (cópia local para uso offline)
+  lib/legacy.ts      dados da versão antiga (só no celular) → enviar ao servidor
+  lib/share.ts       link para o app, arquivo de backup
   lib/hooks.ts       rolagem automática, tela sempre acesa, tap tempo
   components/Stage   modo apresentação (repertório inteiro em sequência)
   pages/             telas

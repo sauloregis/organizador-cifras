@@ -155,7 +155,7 @@ Linha do refrão
 
   it('resolve arranjo ignorando ids inválidos', () => {
     const p = parseSongText(text);
-    const song = { id: 's', title: 't', key: 'G', sections: p.sections, arrangement: p.order, createdAt: 0, updatedAt: 0 };
+    const song = { id: 's', title: 't', key: 'G', sections: p.sections, arrangement: p.order, createdAt: 0, updatedAt: 0, version: 1 };
     expect(resolveArrangement(song, ['refrao', 'nao-existe', 'intro']).map((s) => s.id)).toEqual(['refrao', 'intro']);
     expect(resolveArrangement(song).length).toBe(5);
   });
