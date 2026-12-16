@@ -6,7 +6,8 @@ import { db, newId } from '../lib/db';
 import { errorText, removeSetlist, updateSetlist } from '../lib/repo';
 import { shareAppLink } from '../lib/share';
 import { setlistFromServer } from '../lib/sync';
-import { byTitle, normalizeSearch } from '../lib/util';
+import { searchSongs } from '../lib/songSearch';
+import { SearchSnippet } from '../components/SearchSnippet';
 import type { Setlist, SetlistItem, Song } from '../lib/types';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { KeyPicker } from '../components/KeyPicker';
@@ -297,10 +298,7 @@ function SongPicker({
   onNew: () => void;
 }) {
   const [q, setQ] = useState('');
-  const term = normalizeSearch(q.trim());
-  const list = songs
-    .filter((s) => !term || normalizeSearch(`${s.title} ${s.artist ?? ''}`).includes(term))
-    .sort(byTitle);
+  const list = searchSongs(songs, q);
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -315,12 +313,12 @@ function SongPicker({
           className="search"
           type="search"
           autoFocus
-          placeholder="Buscar"
+          placeholder="Nome, artista ou trecho da letra"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <ul className="list picker">
-          {list.map((s) => {
+          {list.map(({ song: s, snippet }) => {
             const n = countIn(s.id);
             return (
               <li key={s.id}>
@@ -328,6 +326,7 @@ function SongPicker({
                   <div className="grow">
                     <div className="row-title">{s.title}</div>
                     {s.artist && <div className="muted small">{s.artist}</div>}
+                    {snippet && <SearchSnippet snippet={snippet} />}
                   </div>
                   {n > 0 && <span className="pill accent">✓{n > 1 ? ` ${n}×` : ''}</span>}
                   <Icon name="plus" size={18} />

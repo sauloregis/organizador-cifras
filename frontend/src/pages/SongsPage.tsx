@@ -5,7 +5,8 @@ import type { PdfBatchState } from './PdfBatchPage';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { byTitle, normalizeSearch } from '../lib/util';
+import { searchSongs } from '../lib/songSearch';
+import { SearchSnippet } from '../components/SearchSnippet';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { Icon } from '../components/Icon';
 
@@ -40,10 +41,7 @@ export function SongsPage() {
     }
   };
   const songs = useLiveQuery(() => db.songs.toArray(), []);
-  const term = normalizeSearch(q.trim());
-  const list = (songs ?? [])
-    .filter((s) => !term || normalizeSearch(`${s.title} ${s.artist ?? ''}`).includes(term))
-    .sort(byTitle);
+  const list = searchSongs(songs ?? [], q);
 
   return (
     <>
@@ -73,7 +71,7 @@ export function SongsPage() {
       <input
         className="search"
         type="search"
-        placeholder="Buscar por nome ou artista"
+        placeholder="Buscar por nome, artista ou trecho da letra"
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
@@ -88,13 +86,17 @@ export function SongsPage() {
           )}
         </div>
       )}
+      {!!songs?.length && q.trim() && list.length === 0 && (
+        <p className="muted small center">Nada encontrado no nome, no artista nem na letra.</p>
+      )}
       <ul className="list">
-        {list.map((s) => (
+        {list.map(({ song: s, snippet }) => (
           <li key={s.id}>
             <Link to={`/musicas/${s.id}`} className="list-row">
               <div className="grow">
                 <div className="row-title">{s.title}</div>
                 {s.artist && <div className="muted small">{s.artist}</div>}
+                {snippet && <SearchSnippet snippet={snippet} />}
               </div>
               {s.key && <span className="pill">{s.key}</span>}
             </Link>

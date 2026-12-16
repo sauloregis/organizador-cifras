@@ -1153,3 +1153,19 @@ fieldset.plain:disabled {
 .batch-actions .btn {
   flex: 1;
 }
+
+/* trecho da letra achado na busca */
+.search-snippet {
+  color: var(--muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.search-snippet mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
