@@ -20,6 +20,7 @@ import { SECTION_TYPE_NAMES, sectionTypeFromLabel } from '../lib/songText';
 import { defaultLabel, isEmptySection, normalizeChords, uid, type EChord, type ELine, type ESection } from '../lib/editorModel';
 import type { SectionType } from '../lib/types';
 import { Icon } from './Icon';
+import { ask } from './Dialogs';
 
 export type StructureOp =
   | { kind: 'split'; from: string; created: string }
@@ -191,9 +192,14 @@ export function SectionsEditor({ model, onChange }: Props) {
       { kind: 'remove', id: secId },
     );
 
-  const removeSection = (secId: string) => {
+  const removeSection = async (secId: string) => {
     const s = modelRef.current.find((x) => x.id === secId);
-    if (s && !isEmptySection(s) && !confirm(`Excluir a parte “${s.label}” e todas as linhas dela?`)) return;
+    if (
+      s &&
+      !isEmptySection(s) &&
+      !(await ask({ title: 'Excluir esta parte?', message: `“${s.label}” e todas as linhas dela saem da música.`, confirm: 'Excluir', cancel: 'Manter', danger: true }))
+    )
+      return;
     update((m) => m.filter((x) => x.id !== secId), { kind: 'remove', id: secId });
   };
 

@@ -82,9 +82,12 @@ export function autoSection(text: string, title?: string): string {
   if (blocks.length === 0) return text;
 
   // blocos sem acordes no início de uma música que tem acordes = cabeçalho (nome, autor)
+  // Cabeçalho é curto (até 3 linhas no total); um bloco maior é letra e fica na música —
+  // senão uma estrofe cujos acordes não foram reconhecidos sumiria.
   const preamble: string[] = [];
   if (blocks.some((b) => b.hasChords)) {
-    while (blocks.length && !blocks[0].hasChords) preamble.push(...blocks.shift()!.lines, '');
+    while (blocks.length && !blocks[0].hasChords && preamble.filter((l) => l).length + blocks[0].lines.length <= 3)
+      preamble.push(...blocks.shift()!.lines, '');
   }
   if (blocks.length === 0) return text;
 

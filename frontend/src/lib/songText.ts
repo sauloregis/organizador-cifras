@@ -114,7 +114,8 @@ export function parseSongText(text: string, existing: Section[] = []): ParsedSon
   if (blocks[0]?.label === 'Início' && !HEADER_RE.test(lines.find((l) => l.trim()) ?? '')) {
     const pre = blocks[0].lines.filter((l) => l.trim());
     const hasChords = parseLines(pre.join('\n')).some((l) => l.kind === 'pair' || l.kind === 'chords');
-    if (blocks.length > 1 && !hasChords) {
+    // cabeçalho tem no máximo 3 linhas; mais que isso é letra e não pode sumir
+    if (blocks.length > 1 && !hasChords && pre.length <= 3) {
       blocks.shift();
       titleGuess = pre[0]?.trim();
       artistGuess = pre[1]?.trim();

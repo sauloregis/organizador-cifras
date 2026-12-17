@@ -29,6 +29,16 @@ const PATHS: Record<string, string> = {
   more: 'M12 5h.01M12 12h.01M12 19h.01',
   pdf: 'M14 3H6v18h12V7zM14 3v4h4M9 13h1.5a1.5 1.5 0 010 3H9v-5M15 16v-5h2M15 13.5h1.5',
   wand: 'M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10M18 13l1 1M20 11l-1 1',
+  next: 'M9 6l6 6-6 6',
+  /** "Aa": tamanho da letra e opções de exibição */
+  type: 'M2 19l5-14 5 14M3.8 14h6.4M15 19v-6.5a3 3 0 016 0V19M21 15.5h-3.5a2.5 2.5 0 000 5 3.5 3.5 0 003.5-3.5',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  chevronDown: 'M6 9l6 6 6-6',
+  info: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 11v6M12 7.5h.01',
+  logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  users: 'M16 20v-1.5a4 4 0 00-4-4H6a4 4 0 00-4 4V20M9 11a4 4 0 100-8 4 4 0 000 8zM22 20v-1.5a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8',
+  key: 'M14 10a4 4 0 10-3.5 4L4 20.5V22h3v-2h2v-2h2l1.5-1.5',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8z',
 };
 
 export function Icon({ name, size = 22 }: { name: keyof typeof PATHS | string; size?: number }) {

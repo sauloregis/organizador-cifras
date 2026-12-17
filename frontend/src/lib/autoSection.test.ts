@@ -90,3 +90,32 @@ describe('autoSection', () => {
     expect(parseSongText(text).sections.map((s) => s.label)).toEqual(['Primeira Parte', 'Segunda Parte', 'Terceira Parte']);
   });
 });
+
+describe('estrofe sem acordes reconhecidos não some', () => {
+  it('bloco longo no começo fica na música, não vira cabeçalho', () => {
+    const raw = `230 ADORAÇÃO.
+
+XYZ    QWE
+Oh, vinde fiéis, triunfantes e alegres,
+Sim, vinde a Belém, já movidos de amor!
+Nasceu vosso Rei, o Messias prometido,
+
+G    D    G C
+Olhai, admirados, a sua humildade,`;
+    const p = parseSongText(autoSection(raw, 'Hino 230'));
+    const all = p.sections.map((s) => s.content).join('\n');
+    expect(all).toContain('Oh, vinde fiéis');
+    expect(p.artistGuess).toBeUndefined();
+  });
+
+  it('nome e artista curtos continuam virando cabeçalho', () => {
+    const raw = `Grato Sou
+Ministério Exemplo
+
+G    D
+Luz que brilha`;
+    const p = parseSongText(autoSection(raw));
+    expect(p.titleGuess).toBe('Grato Sou');
+    expect(p.artistGuess).toBe('Ministério Exemplo');
+  });
+});

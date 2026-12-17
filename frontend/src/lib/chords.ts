@@ -106,6 +106,36 @@ export function isChord(token: string): boolean {
   return core.length > 0 && CHORD_RE.test(core);
 }
 
+/**
+ * Acordes escritos grudados, comuns em hinários: "D4D" (D4 resolvendo em D), "B-E4", "A-G".
+ * Devolve cada acorde com a posição dele dentro do texto, ou null se não for esse caso.
+ * Só separa se algum pedaço tiver sufixo — assim uma palavra como "BEBE" não vira B E B E.
+ */
+export function splitGluedChords(token: string, loose = false): { text: string; offset: number }[] | null {
+  if (isChord(token)) return null;
+  const { pre, core, post } = splitPunct(token);
+  const cut = (s: string, depth: number): string[] | null => {
+    if (CHORD_RE.test(s)) return [s];
+    if (depth === 0) return null;
+    for (let i = 1; i < s.length; i++) {
+      if (!/[A-G]/.test(s[i]) || s[i - 1] === '/') continue;
+      const head = s.slice(0, i);
+      if (!CHORD_RE.test(head)) continue;
+      const rest = cut(s.slice(i), depth - 1);
+      if (rest) return [head, ...rest];
+    }
+    return null;
+  };
+  const pieces = cut(core, 2);
+  if (!pieces || pieces.length < 2 || (!loose && pieces.every((p) => p.length === 1))) return null;
+  let offset = pre.length;
+  return pieces.map((p, i) => {
+    const piece = { text: (i === 0 ? pre : '') + p + (i === pieces.length - 1 ? post : ''), offset: i === 0 ? 0 : offset };
+    offset += p.length;
+    return piece;
+  });
+}
+
 export function transposeChord(token: string, semitones: number, preferFlats: boolean): string {
   if (semitones % 12 === 0) return token;
   const { pre, core, post } = splitPunct(token);
@@ -144,20 +174,34 @@ function tokenize(line: string): Token[] {
   const tokens: Token[] = [];
   const re = /\S+/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(line))) tokens.push({ col: m.index, text: m[0], chord: isChord(m[0]) });
+  while ((m = re.exec(line))) {
+    const glued = splitGluedChords(m[0]);
+    if (glued) for (const g of glued) tokens.push({ col: m.index + g.offset, text: g.text, chord: true });
+    else tokens.push({ col: m.index, text: m[0], chord: isChord(m[0]) });
+  }
   return tokens;
 }
 
 /** Retorna os tokens se a linha for de cifra; senão, null. */
 export function chordTokens(line: string): Token[] | null {
   if (!line.trim()) return null;
-  const tokens = tokenize(line);
+  const tokens: Token[] = [];
   let chords = 0;
-  for (const t of tokens) {
-    if (t.chord) chords++;
-    else if (!EXTRA_RE.test(t.text)) return null;
+  let loose = 0;
+  for (const t of tokenize(line)) {
+    if (t.chord) {
+      chords++;
+      tokens.push(t);
+    } else if (EXTRA_RE.test(t.text)) tokens.push(t);
+    else {
+      // "DG" (D e G grudados) só conta se a linha tiver outros acordes de verdade
+      const glued = splitGluedChords(t.text, true);
+      if (!glued) return null;
+      loose++;
+      for (const g of glued) tokens.push({ col: t.col + g.offset, text: g.text, chord: true });
+    }
   }
-  return chords > 0 ? tokens : null;
+  return chords > 0 && chords >= loose ? tokens : null;
 }
 
 export function parseLines(content: string): Line[] {
@@ -243,6 +287,15 @@ export function buildSegments(tokens: Token[], lyric: string): Segment[] {
     current = null;
   };
   for (const piece of pieces) {
+    // acorde logo depois da última letra ("procurar" + D): vira um bloco à parte, com espaço antes,
+    // senão aparece grudado na palavra ("procurarD")
+    if (piece.chord && piece.text === '') {
+      flush();
+      const prev = segments[segments.length - 1];
+      if (prev && prev.type === 'word') segments.push({ type: 'space', text: ' ' });
+      segments.push({ type: 'word', parts: [{ chord: piece.chord, text: '' }] });
+      continue;
+    }
     let subs = piece.text.split(/(\s+)/).filter((s) => s !== '');
     if (subs.length === 0) subs = [''];
     subs.forEach((s, idx) => {

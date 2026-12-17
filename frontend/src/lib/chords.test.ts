@@ -6,6 +6,7 @@ import {
   parseLines,
   semitonesBetween,
   shiftKey,
+  splitGluedChords,
   tokensToString,
   transposeChord,
   transposeTokens,
@@ -89,6 +90,16 @@ describe('buildSegments', () => {
     const last = segs[segs.length - 1];
     expect(last).toEqual({ type: 'word', parts: [{ chord: 'C', text: '' }] });
   });
+
+  it('acorde logo depois da última letra não gruda na palavra', () => {
+    //                                     col 8 = logo depois de "procurar"
+    const segs = buildSegments(chordTokens('C       D')!, 'procurar');
+    expect(segs).toEqual([
+      { type: 'word', parts: [{ chord: 'C', text: 'procurar' }] },
+      { type: 'space', text: ' ' },
+      { type: 'word', parts: [{ chord: 'D', text: '' }] },
+    ]);
+  });
 });
 
 describe('parseSongText', () => {
@@ -158,5 +169,57 @@ Linha do refrão
     const song = { id: 's', title: 't', key: 'G', sections: p.sections, arrangement: p.order, createdAt: 0, updatedAt: 0, version: 1 };
     expect(resolveArrangement(song, ['refrao', 'nao-existe', 'intro']).map((s) => s.id)).toEqual(['refrao', 'intro']);
     expect(resolveArrangement(song).length).toBe(5);
+  });
+});
+
+describe('acordes grudados (hinário)', () => {
+  it('separa D4D, B-E4 e A-G', () => {
+    expect(splitGluedChords('D4D')?.map((p) => p.text)).toEqual(['D4', 'D']);
+    expect(splitGluedChords('B-E4')?.map((p) => p.text)).toEqual(['B-', 'E4']);
+    expect(splitGluedChords('A-G')?.map((p) => p.text)).toEqual(['A-', 'G']);
+    expect(splitGluedChords('E4E')).toEqual([
+      { text: 'E4', offset: 0 },
+      { text: 'E', offset: 2 },
+    ]);
+  });
+
+  it('não mexe em acorde normal nem em palavra', () => {
+    expect(splitGluedChords('C/E')).toBeNull();
+    expect(splitGluedChords('Am7')).toBeNull();
+    expect(splitGluedChords('BEBE')).toBeNull();
+    expect(splitGluedChords('Deus')).toBeNull();
+    expect(splitGluedChords('Olhai,')).toBeNull();
+  });
+
+  it('linha do hinário vira linha de cifra', () => {
+    const t = chordTokens('B- E4E A- G  D  A   D');
+    expect(t?.map((x) => x.text)).toEqual(['B-', 'E4', 'E', 'A-', 'G', 'D', 'A', 'D']);
+    expect(chordTokens('G    D    G C   D4D')?.map((x) => [x.text, x.col])).toEqual([
+      ['G', 0],
+      ['D', 5],
+      ['G', 10],
+      ['C', 12],
+      ['D4', 16],
+      ['D', 18],
+    ]);
+    expect(parseLines('G    D    G C   D4D\nOlhai, admirados, a sua humildade,')[0].kind).toBe('pair');
+  });
+
+  it('transpõe cada acorde separado', () => {
+    expect(tokensToString(transposeTokens(chordTokens('G  D4D')!, 2, false))).toBe('A  E4 E');
+  });
+
+  it('frase em maiúsculas continua sendo letra', () => {
+    expect(chordTokens('DEUS É BOM')).toBeNull();
+  });
+});
+
+describe('acordes grudados só de letras', () => {
+  it('"DG" vira D e G quando a linha já é cifra', () => {
+    expect(chordTokens('E-A   DG   A4A   D')?.map((t) => t.text)).toEqual(['E-', 'A', 'D', 'G', 'A4', 'A', 'D']);
+  });
+  it('sozinho continua sendo letra', () => {
+    expect(chordTokens('BEBE')).toBeNull();
+    expect(chordTokens('CABE')).toBeNull();
   });
 });

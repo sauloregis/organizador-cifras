@@ -14,6 +14,9 @@ import { KeyPicker } from '../components/KeyPicker';
 import { ArrangementEditor } from '../components/ArrangementEditor';
 import { Icon } from '../components/Icon';
 import { SortableList } from '../components/SortableList';
+import { ask, tell, toast } from '../components/Dialogs';
+import { songStats, statsText, type SongStats } from '../lib/songStats';
+import { formatLongDate, relativeDay } from '../lib/util';
 
 const sameOrder = (a?: string[], b?: string[]) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -26,6 +29,8 @@ export function SetlistEditPage() {
   const [setlist, setSetlist] = useState<Setlist | null>(null);
   const [picking, setPicking] = useState(false);
   const [openItem, setOpenItem] = useState<string | null>(null);
+  const [editInfo, setEditInfo] = useState(false);
+  const allSetlists = useLiveQuery(() => db.setlists.toArray(), []);
   const [save, setSave] = useState<SaveState>({ kind: 'saved' });
   const songs = useLiveQuery(() => db.songs.toArray(), []);
   const songMap = new Map((songs ?? []).map((s) => [s.id, s]));
@@ -69,11 +74,12 @@ export function SetlistEditPage() {
           pending.current = null;
           setSetlist(current);
           setSave({ kind: 'saved' });
-          alert(
+          void tell(
             `${current.updatedBy ?? 'Outra pessoa'} alterou este repertório agora há pouco. A tela foi atualizada com a versão mais nova; refaça a sua última alteração.`,
+            'Alterado por outra pessoa',
           );
         } else if (e instanceof ApiError && e.status === 404) {
-          alert('Este repertório foi excluído por outra pessoa.');
+          void tell('Este repertório foi excluído por outra pessoa.', 'Repertório excluído');
           navigate('/repertorios', { replace: true });
         } else {
           pending.current = pending.current ?? s;
@@ -103,8 +109,10 @@ export function SetlistEditPage() {
   const updateItem = (itemId: string, patch: Partial<SetlistItem>) =>
     update((s) => ({ ...s, items: s.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) }));
 
-  const addSong = (song: Song) =>
+  const addSong = (song: Song) => {
     update((s) => ({ ...s, items: [...s.items, { id: newId(), songId: song.id }] }));
+    toast(`“${song.title}” adicionada`);
+  };
 
   if (!allowed) return <Navigate to={`/repertorios/${id}/tocar`} replace />;
   if (stored === null && !setlist) {
@@ -130,16 +138,26 @@ export function SetlistEditPage() {
   };
 
   const remove = async () => {
-    if (!confirm(`Excluir o repertório “${setlist.name}” para todos? As músicas continuam salvas.`)) return;
+    const ok = await ask({
+      title: 'Excluir repertório?',
+      message: `“${setlist.name}” some para todos. As músicas continuam salvas.`,
+      confirm: 'Excluir',
+      cancel: 'Manter',
+      danger: true,
+    });
+    if (!ok) return;
     window.clearTimeout(timer.current);
     pending.current = null;
     try {
       await removeSetlist(setlist.id);
       navigate('/repertorios', { replace: true });
+      toast('Repertório excluído');
     } catch (e) {
-      alert(errorText(e));
+      await tell(errorText(e), 'Não foi possível excluir');
     }
   };
+
+  const stats = songStats((allSetlists ?? []).filter((s) => s.id !== setlist.id));
 
   return (
     <>
@@ -155,7 +173,19 @@ export function SetlistEditPage() {
 
       {!canEditNow && <p className="notice">Sem conexão: dá para ver, mas não alterar.</p>}
       <fieldset className="plain" disabled={!canEditNow}>
-      <div className="form">
+      {!editInfo ? (
+        <button className="sl-info" onClick={() => setEditInfo(true)} aria-label="Editar nome, data e observações">
+          <span className="grow">
+            <span className="sl-info-name">{setlist.name || 'Sem nome'}</span>
+            <span className="sl-info-date">
+              {formatLongDate(setlist.date)} · {relativeDay(setlist.date)}
+            </span>
+            {setlist.notes && <span className="sl-info-notes">{setlist.notes}</span>}
+          </span>
+          <Icon name="edit" size={18} />
+        </button>
+      ) : (
+      <div className="form sl-info-form">
         <div className="form-row">
           <label className="grow">
             Nome
@@ -175,7 +205,11 @@ export function SetlistEditPage() {
             onChange={(e) => update((s) => ({ ...s, notes: e.target.value || undefined }))}
           />
         </label>
+        <button className="btn sm" onClick={() => setEditInfo(false)} style={{ alignSelf: 'flex-end' }}>
+          <Icon name="check" size={18} /> Pronto
+        </button>
       </div>
+      )}
 
       <h3>Músicas ({setlist.items.length})</h3>
       <SortableList
@@ -183,7 +217,7 @@ export function SetlistEditPage() {
         items={setlist.items}
         getId={(item) => item.id}
         onReorder={(items) => update((s) => ({ ...s, items }))}
-        itemClassName={() => 'item-card'}
+        itemClassName={(item) => `item-card compact${openItem === item.id ? ' open' : ''}`}
         render={(item, index, handle) => {
           const song = songMap.get(item.songId);
           const open = openItem === item.id;
@@ -192,36 +226,43 @@ export function SetlistEditPage() {
               <div className="item-top">
                 {handle}
                 <span className="num">{index + 1}</span>
-                <div className="grow">
-                  <div className="row-title">{song?.title ?? 'Música não encontrada'}</div>
-                  {song?.artist && <div className="muted small">{song.artist}</div>}
-                </div>
-                <button
-                  className="icon-btn sm"
-                  onClick={() => update((s) => ({ ...s, items: s.items.filter((i) => i.id !== item.id) }))}
-                  aria-label="Remover do repertório"
-                >
-                  <Icon name="close" size={18} />
+                <button className="item-main" onClick={() => setOpenItem(open ? null : item.id)} aria-expanded={open}>
+                  <span className="row-title">{song?.title ?? 'Música não encontrada'}</span>
+                  <span className="item-tags">
+                    {song?.artist && <span className="muted">{song.artist}</span>}
+                    {item.arrangement && <span className="tag">ordem própria</span>}
+                    {item.notes && <span className="tag">obs.</span>}
+                  </span>
+                </button>
+                {song?.key && (
+                  <button
+                    className={`pill key-pill${item.key && item.key !== song.key ? ' changed' : ''}`}
+                    onClick={() => setOpenItem(open ? null : item.id)}
+                    title={`Tom original: ${song.key}`}
+                  >
+                    {item.key || song.key}
+                  </button>
+                )}
+                <button className="icon-btn sm" onClick={() => setOpenItem(open ? null : item.id)} aria-label={open ? 'Fechar' : 'Tom, ordem e observação'}>
+                  <Icon name={open ? 'up' : 'down'} size={18} />
                 </button>
               </div>
-              {song && (
-                <div className="item-controls">
-                  {song.key && (
-                    <KeyPicker
-                      compact
-                      originalKey={song.key}
-                      value={item.key}
-                      onChange={(k) => updateItem(item.id, { key: k === song.key ? undefined : k })}
-                    />
-                  )}
-                  <button className={`btn sm${open ? ' on' : ''}`} onClick={() => setOpenItem(open ? null : item.id)}>
-                    Ordem: {item.arrangement ? 'personalizada' : 'padrão'}
-                    <Icon name={open ? 'up' : 'down'} size={16} />
-                  </button>
-                </div>
-              )}
               {song && open && (
                 <div className="item-expand">
+                  {song.key && (
+                    <div className="setting">
+                      <span>
+                        Tom neste repertório
+                        <span className="muted small"> (original {song.key})</span>
+                      </span>
+                      <KeyPicker
+                        originalKey={song.key}
+                        value={item.key}
+                        onChange={(k) => updateItem(item.id, { key: k === song.key ? undefined : k })}
+                      />
+                    </div>
+                  )}
+                  <div className="muted small">Ordem das partes</div>
                   <ArrangementEditor
                     sections={song.sections}
                     value={item.arrangement ?? song.arrangement}
@@ -239,6 +280,16 @@ export function SetlistEditPage() {
                       onChange={(e) => updateItem(item.id, { notes: e.target.value || undefined })}
                     />
                   </label>
+                  <button
+                    className="btn sm danger"
+                    onClick={() => {
+                      update((s) => ({ ...s, items: s.items.filter((i) => i.id !== item.id) }));
+                      setOpenItem(null);
+                      toast(`“${song.title}” saiu do repertório`);
+                    }}
+                  >
+                    <Icon name="trash" size={16} /> Tirar do repertório
+                  </button>
                 </div>
               )}
             </>
@@ -259,6 +310,7 @@ export function SetlistEditPage() {
       {picking && (
         <SongPicker
           songs={songs ?? []}
+          stats={stats}
           countIn={(sid) => setlist.items.filter((i) => i.songId === sid).length}
           onPick={addSong}
           onClose={() => setPicking(false)}
@@ -286,12 +338,14 @@ function SaveIndicator({ state, onRetry }: { state: SaveState; onRetry: () => vo
 
 function SongPicker({
   songs,
+  stats,
   countIn,
   onPick,
   onClose,
   onNew,
 }: {
   songs: Song[];
+  stats: Map<string, SongStats>;
   countIn: (id: string) => number;
   onPick: (s: Song) => void;
   onClose: () => void;
@@ -326,8 +380,9 @@ function SongPicker({
                   <div className="grow">
                     <div className="row-title">{s.title}</div>
                     {s.artist && <div className="muted small">{s.artist}</div>}
-                    {snippet && <SearchSnippet snippet={snippet} />}
+                    {snippet ? <SearchSnippet snippet={snippet} /> : <div className="stats-line">{statsText(stats.get(s.id))}</div>}
                   </div>
+                  {s.key && <span className="pill">{s.key}</span>}
                   {n > 0 && <span className="pill accent">✓{n > 1 ? ` ${n}×` : ''}</span>}
                   <Icon name="plus" size={18} />
                 </button>

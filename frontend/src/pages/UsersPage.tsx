@@ -7,6 +7,7 @@ import { appLink } from '../lib/share';
 import type { Role, User } from '../lib/types';
 import { PageHeader } from '../components/Layout';
 import { Icon } from '../components/Icon';
+import { ask, toast } from '../components/Dialogs';
 
 const ROLES: { value: Role; label: string; help: string }[] = [
   { value: 'Leitor', label: 'Leitor', help: 'Vê músicas e repertórios.' },
@@ -152,8 +153,17 @@ function UserDialog({
     });
   };
 
-  const resetPassword = () => {
-    if (!user || !confirm(`Gerar uma senha provisória nova para ${user.name}? A senha atual deixa de funcionar.`)) return;
+  const resetPassword = async () => {
+    if (
+      !user ||
+      !(await ask({
+        title: 'Nova senha provisória?',
+        message: `A senha atual de ${user.name} deixa de funcionar.`,
+        confirm: 'Gerar senha nova',
+        cancel: 'Cancelar',
+      }))
+    )
+      return;
     run(async () => {
       const password = tempPassword();
       await api(`/api/usuarios/${user.id}/senha`, { method: 'POST', body: { temporaryPassword: password } });
@@ -236,7 +246,7 @@ function CredentialsDialog({ creds, onClose }: { creds: Credentials; onClose: ()
     }
     try {
       await navigator.clipboard.writeText(text);
-      alert('Mensagem copiada. Cole no WhatsApp da pessoa.');
+      toast('Mensagem copiada. Cole no WhatsApp da pessoa.');
     } catch {
       /* sem acesso à área de transferência: dá para selecionar o texto acima */
     }

@@ -11,6 +11,7 @@ import type { Song } from '../lib/types';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { SongBody } from '../components/SongBody';
 import { Icon } from '../components/Icon';
+import { tell } from '../components/Dialogs';
 
 export interface PdfBatchState {
   files: File[];
@@ -109,7 +110,7 @@ export function PdfBatchPage() {
   const send = async () => {
     const blank = toSend.find((it) => !it.song!.title.trim());
     if (blank) {
-      alert(`Dê um nome para a música do arquivo “${blank.fileName}”.`);
+      await tell(`Dê um nome para a música do arquivo “${blank.fileName}”.`, 'Falta um nome');
       return;
     }
     setSending(true);

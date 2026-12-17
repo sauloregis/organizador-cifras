@@ -7,6 +7,7 @@ import { clearSession, getSession, setSession } from '../lib/session';
 import type { User } from '../lib/types';
 import { PageHeader } from '../components/Layout';
 import { Icon } from '../components/Icon';
+import { toast } from '../components/Dialogs';
 
 interface LoginResponse {
   token: string;
@@ -107,7 +108,7 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
       });
       setSession(r.token, r.user);
       if (!forced) {
-        alert('Senha alterada. Os outros aparelhos vão pedir login de novo.');
+        toast('Senha alterada. Os outros aparelhos vão pedir login de novo.');
         navigate('/ajustes', { replace: true });
       }
     } catch (err) {

@@ -37,3 +37,37 @@ export function timeAgo(ms: number): string {
   const d = Math.round(s / 86400);
   return d === 1 ? 'ontem' : `há ${d} dias`;
 }
+
+export function todayISO(): string {
+  return toISO(new Date());
+}
+
+/** Dias inteiros de hoje até a data (negativo = já passou). */
+export function daysUntil(iso: string, today = todayISO()): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  const [ty, tm, td] = today.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
+}
+
+/** "Domingo, 20 de dezembro" */
+export function formatLongDate(iso: string): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const s = new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** "hoje", "amanhã", "daqui a 4 dias", "ontem", "há 3 semanas"… */
+export function relativeDay(iso: string, today = todayISO()): string {
+  const n = daysUntil(iso, today);
+  if (n === 0) return 'hoje';
+  if (n === 1) return 'amanhã';
+  if (n === -1) return 'ontem';
+  if (n > 1) return n < 14 ? `daqui a ${n} dias` : `daqui a ${Math.round(n / 7)} semanas`;
+  const p = -n;
+  if (p < 14) return `há ${p} dias`;
+  if (p < 60) return `há ${Math.round(p / 7)} semanas`;
+  if (p < 365) return `há ${Math.round(p / 30)} meses`;
+  const anos = Math.round(p / 365);
+  return anos === 1 ? 'há 1 ano' : `há ${anos} anos`;
+}

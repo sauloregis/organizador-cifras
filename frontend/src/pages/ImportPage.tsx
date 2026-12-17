@@ -6,6 +6,7 @@ import type { SharePayload } from '../lib/types';
 import { byTitle, formatDate } from '../lib/util';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { Icon } from '../components/Icon';
+import { tell } from '../components/Dialogs';
 
 export interface ImportPageState {
   payload: SharePayload;
@@ -39,9 +40,10 @@ export function ImportPage() {
       const r = await uploadPayload(payload);
       if (legacy) await discardLegacy();
       const repetidas = payload.songs.length - r.songs;
-      alert(
-        `Pronto! ${r.songs} música(s) e ${r.setlists} repertório(s) enviados.` +
-          (repetidas > 0 ? `\n${repetidas} música(s) já existiam no servidor e não foram duplicadas.` : ''),
+      await tell(
+        `${r.songs} música(s) e ${r.setlists} repertório(s) enviados.` +
+          (repetidas > 0 ? ` ${repetidas} música(s) já existiam no servidor e não foram duplicadas.` : ''),
+        'Pronto!',
       );
       navigate('/musicas', { replace: true });
     } catch (e) {

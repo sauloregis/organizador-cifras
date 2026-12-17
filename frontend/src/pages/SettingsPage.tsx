@@ -12,6 +12,8 @@ import { PageHeader } from '../components/Layout';
 import { Icon } from '../components/Icon';
 import { logout } from './AuthPages';
 import type { ImportPageState } from './ImportPage';
+import { ask, tell } from '../components/Dialogs';
+import { Toggle } from '../components/DisplaySheet';
 
 export function SettingsPage() {
   const prefs = usePrefs();
@@ -38,7 +40,7 @@ export function SettingsPage() {
       const state: ImportPageState = { payload: await readPayloadFile(file) };
       navigate('/importar', { state });
     } catch (e) {
-      alert((e as Error).message);
+      await tell((e as Error).message, 'Arquivo inválido');
     }
   };
 
@@ -47,11 +49,19 @@ export function SettingsPage() {
     const msg = editor
       ? 'Apagar deste aparelho as músicas da versão antiga? Envie para o servidor ou salve um arquivo antes, se quiser guardá-las.'
       : 'Apagar deste aparelho as músicas da versão antiga? Se quiser guardá-las, salve um arquivo antes e mande para um editor do grupo.';
-    if (confirm(msg)) await discardLegacy();
+    if (await ask({ title: 'Apagar a versão antiga?', message: msg, confirm: 'Apagar', cancel: 'Manter', danger: true })) await discardLegacy();
   };
 
   const signOut = async () => {
-    if (confirm('Sair da sua conta neste aparelho? As músicas baixadas serão apagadas daqui (ficam no servidor).')) {
+    if (
+      await ask({
+        title: 'Sair da conta?',
+        message: 'As músicas baixadas saem deste aparelho (continuam no servidor). Para entrar de novo, use seu e-mail e senha.',
+        confirm: 'Sair',
+        cancel: 'Ficar',
+        danger: true,
+      })
+    ) {
       await logout();
     }
   };
@@ -61,24 +71,30 @@ export function SettingsPage() {
       <PageHeader title="Ajustes" />
       <div className="form">
         <h3>Sua conta</h3>
-        <div className="item-card">
-          <div className="row-title">{user.name}</div>
-          <div className="muted small">
-            {user.email} · {user.role}
+        <div className="settings-group">
+          <div className="settings-account">
+            <span className="avatar" aria-hidden>
+              {user.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="grow">
+              <span className="row-title">{user.name}</span>
+              <span className="muted small">
+                {user.email} · {user.role}
+              </span>
+            </span>
           </div>
-        </div>
-        <div className="inline wrap">
-          <button className="btn sm" onClick={() => navigate('/ajustes/senha')}>
-            Trocar senha
+          <button className="settings-link" onClick={() => navigate('/ajustes/senha')}>
+            <Icon name="key" size={20} />
+            <span className="grow">Trocar senha</span>
+            <Icon name="next" size={18} />
           </button>
           {isAdmin(user.role) && (
-            <button className="btn sm" onClick={() => navigate('/pessoas')}>
-              <Icon name="mic" size={16} /> Pessoas e permissões
+            <button className="settings-link" onClick={() => navigate('/pessoas')}>
+              <Icon name="users" size={20} />
+              <span className="grow">Pessoas e permissões</span>
+              <Icon name="next" size={18} />
             </button>
           )}
-          <button className="btn sm danger" onClick={signOut}>
-            Sair
-          </button>
         </div>
 
         <h3>Sincronização</h3>
@@ -124,30 +140,36 @@ export function SettingsPage() {
         <div className="setting">
           <span>Tamanho da letra</span>
           <div className="inline">
-            <button className="icon-btn sm" onClick={() => setPrefs({ fontSize: Math.max(FONT_MIN, prefs.fontSize - 2) })}>
+            <button className="icon-btn" aria-label="Diminuir letra" onClick={() => setPrefs({ fontSize: Math.max(FONT_MIN, prefs.fontSize - 2) })}>
               <Icon name="minus" size={18} />
             </button>
             <span className="pill">{prefs.fontSize}px</span>
-            <button className="icon-btn sm" onClick={() => setPrefs({ fontSize: Math.min(FONT_MAX, prefs.fontSize + 2) })}>
+            <button className="icon-btn" aria-label="Aumentar letra" onClick={() => setPrefs({ fontSize: Math.min(FONT_MAX, prefs.fontSize + 2) })}>
               <Icon name="plus" size={18} />
             </button>
           </div>
         </div>
-        <label className="check">
-          <input type="checkbox" checked={prefs.showChords} onChange={(e) => setPrefs({ showChords: e.target.checked })} />
-          Mostrar cifras (desmarque para ver só a letra — modo vocal)
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
+        <div className="sheet-options">
+          <Toggle checked={prefs.showChords} onChange={(v) => setPrefs({ showChords: v })} label="Mostrar cifras" hint="Desligado: só a letra, para quem canta" />
+          <Toggle
             checked={prefs.showSectionLabels}
-            onChange={(e) => setPrefs({ showSectionLabels: e.target.checked })}
+            onChange={(v) => setPrefs({ showSectionLabels: v })}
+            label="Nome das partes"
+            hint="Refrão, Ponte, Verso…"
           />
-          Mostrar nome das partes (Refrão, Ponte…)
-        </label>
+          <Toggle
+            checked={prefs.collapseRepeats}
+            onChange={(v) => setPrefs({ collapseRepeats: v })}
+            label="Resumir repetições"
+            hint="“Refrão ×2” e parte repetida só com o nome"
+          />
+        </div>
         <div className="setting">
           <span>Tema</span>
           <div className="tabs">
+            <button className={prefs.theme === 'auto' ? 'on' : ''} onClick={() => setPrefs({ theme: 'auto' })}>
+              Automático
+            </button>
             <button className={prefs.theme === 'dark' ? 'on' : ''} onClick={() => setPrefs({ theme: 'dark' })}>
               Escuro
             </button>
@@ -204,7 +226,10 @@ export function SettingsPage() {
           </li>
           <li>Depois de entrar uma vez, o app funciona sem internet (com a última versão baixada).</li>
         </ul>
-        <p className="muted small">Cifras Louvor v{__APP_VERSION__}</p>
+        <button className="btn block danger signout" onClick={signOut}>
+          <Icon name="logout" size={18} /> Sair da conta
+        </button>
+        <p className="muted small center">Cifras Louvor v{__APP_VERSION__}</p>
       </div>
     </>
   );

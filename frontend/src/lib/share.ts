@@ -1,6 +1,7 @@
 // Compartilhar: link para abrir no app (todos têm login) e arquivo de backup.
 
 import type { SharePayload } from './types';
+import { toast } from '../components/Dialogs';
 
 /** Link direto para uma tela do app (ex.: "/repertorios/abc/tocar"). */
 export function appLink(route: string): string {
@@ -76,6 +77,6 @@ export async function readPayloadFile(file: File): Promise<SharePayload> {
 export async function shareAppLink(title: string, route: string) {
   const url = appLink(route);
   const r = await shareUrl(title, url);
-  if (r === 'copied') alert('Link copiado. Cole no grupo do WhatsApp.');
+  if (r === 'copied') toast('Link copiado. Cole no grupo do WhatsApp.');
   if (r === 'manual') prompt('Copie o link:', url);
 }

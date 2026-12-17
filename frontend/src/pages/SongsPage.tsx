@@ -9,11 +9,16 @@ import { searchSongs } from '../lib/songSearch';
 import { SearchSnippet } from '../components/SearchSnippet';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { Icon } from '../components/Icon';
+import { tell } from '../components/Dialogs';
+import { songStats, statsText } from '../lib/songStats';
+import { MAJOR_KEYS, MINOR_KEYS } from '../lib/chords';
 
 export function SongsPage() {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const [keyFilter, setKeyFilter] = useState('');
+  const [artistFilter, setArtistFilter] = useState('');
   const { allowed, canEditNow } = useCanEditNow();
   const pdfInput = useRef<HTMLInputElement>(null);
 
@@ -29,19 +34,31 @@ export function SongsPage() {
     try {
       const r = await readPdf(file);
       if (!r.text.trim()) {
-        alert('Não encontrei texto neste PDF. Se ele for uma foto ou digitalização, não dá para ler as cifras.');
+        await tell('Se o PDF for uma foto ou digitalização, não dá para ler as cifras.', 'Não encontrei texto neste PDF');
         return;
       }
       const state: ImportState = { importText: r.text, title: r.title, artist: r.artist };
       navigate('/musicas/nova', { state });
     } catch (e) {
-      alert('Não consegui ler este PDF: ' + (e as Error).message);
+      await tell((e as Error).message, 'Não consegui ler este PDF');
     } finally {
       setBusy(false);
     }
   };
   const songs = useLiveQuery(() => db.songs.toArray(), []);
-  const list = searchSongs(songs ?? [], q);
+  const setlists = useLiveQuery(() => db.setlists.toArray(), []);
+  const stats = songStats(setlists ?? []);
+  const keyOrder = [...MAJOR_KEYS, ...MINOR_KEYS];
+  const keys = [...new Set((songs ?? []).map((s) => s.key).filter(Boolean))].sort(
+    (a, b) => (keyOrder.indexOf(a) + 1 || 99) - (keyOrder.indexOf(b) + 1 || 99),
+  );
+  const artists = [...new Set((songs ?? []).map((s) => s.artist?.trim()).filter((a): a is string => !!a))].sort((a, b) =>
+    a.localeCompare(b, 'pt-BR'),
+  );
+  const filtering = !!keyFilter || !!artistFilter;
+  const list = searchSongs(songs ?? [], q).filter(
+    ({ song }) => (!keyFilter || song.key === keyFilter) && (!artistFilter || song.artist?.trim() === artistFilter),
+  );
 
   return (
     <>
@@ -75,6 +92,50 @@ export function SongsPage() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
+      {!!songs?.length && (keys.length > 1 || artists.length > 1) && (
+        <div className="filters" role="group" aria-label="Filtros">
+          {keys.length > 1 && (
+            <label className={`filter-chip${keyFilter ? ' on' : ''}`}>
+              <span>{keyFilter ? `Tom ${keyFilter}` : 'Tom'}</span>
+              <Icon name="chevronDown" size={16} />
+              <select value={keyFilter} onChange={(e) => setKeyFilter(e.target.value)} aria-label="Filtrar por tom">
+                <option value="">Todos os tons</option>
+                {keys.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {artists.length > 1 && (
+            <label className={`filter-chip${artistFilter ? ' on' : ''}`}>
+              <span>{artistFilter || 'Artista'}</span>
+              <Icon name="chevronDown" size={16} />
+              <select value={artistFilter} onChange={(e) => setArtistFilter(e.target.value)} aria-label="Filtrar por artista">
+                <option value="">Todos os artistas</option>
+                {artists.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {filtering && (
+            <button
+              className="filter-clear"
+              onClick={() => {
+                setKeyFilter('');
+                setArtistFilter('');
+              }}
+            >
+              Limpar
+            </button>
+          )}
+          <span className="muted small filter-count">{list.length} música{list.length === 1 ? '' : 's'}</span>
+        </div>
+      )}
       {songs && songs.length === 0 && (
         <div className="empty-state">
           <p>Nenhuma música ainda.</p>
@@ -86,8 +147,10 @@ export function SongsPage() {
           )}
         </div>
       )}
-      {!!songs?.length && q.trim() && list.length === 0 && (
-        <p className="muted small center">Nada encontrado no nome, no artista nem na letra.</p>
+      {!!songs?.length && (q.trim() || filtering) && list.length === 0 && (
+        <p className="muted small center">
+          {filtering ? 'Nenhuma música com esses filtros.' : 'Nada encontrado no nome, no artista nem na letra.'}
+        </p>
       )}
       <ul className="list">
         {list.map(({ song: s, snippet }) => (
@@ -96,7 +159,7 @@ export function SongsPage() {
               <div className="grow">
                 <div className="row-title">{s.title}</div>
                 {s.artist && <div className="muted small">{s.artist}</div>}
-                {snippet && <SearchSnippet snippet={snippet} />}
+                {snippet ? <SearchSnippet snippet={snippet} /> : <div className="stats-line">{statsText(stats.get(s.id))}</div>}
               </div>
               {s.key && <span className="pill">{s.key}</span>}
             </Link>

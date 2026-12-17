@@ -4,7 +4,7 @@
 // medindo as letras uma a uma — assim o acorde fica na sílaba certa mesmo em fontes
 // de largura variável (Arial, Helvetica...).
 
-import { chordTokens, isChord, tokensToString } from './chords';
+import { chordTokens, isChord, splitGluedChords, tokensToString } from './chords';
 
 export interface PdfItem {
   str: string;
@@ -133,7 +133,11 @@ function alignPair(chordRow: BuiltRow, lyricRow: BuiltRow): [string, string] {
   const tokens: { text: string; x: number }[] = [];
   const re = /\S+/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(chordRow.text))) tokens.push({ text: m[0], x: chordRow.glyphs[m.index].x0 });
+  while ((m = re.exec(chordRow.text))) {
+    // "D4D" vira "D4" e "D", cada um sobre a sílaba onde está no PDF
+    const pieces = splitGluedChords(m[0], true) ?? [{ text: m[0], offset: 0 }];
+    for (const p of pieces) tokens.push({ text: p.text, x: chordRow.glyphs[m.index + p.offset].x0 });
+  }
 
   const L = lyricRow.glyphs;
   const cw = lyricRow.cw;

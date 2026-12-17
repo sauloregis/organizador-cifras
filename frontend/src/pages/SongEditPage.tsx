@@ -18,6 +18,7 @@ import { ArrangementEditor } from '../components/ArrangementEditor';
 import { SectionsEditor, type StructureOp } from '../components/SectionsEditor';
 import { SongBody } from '../components/SongBody';
 import { Icon } from '../components/Icon';
+import { ask, tell, toast } from '../components/Dialogs';
 
 const PLACEHOLDER = `Cole aqui a cifra. Exemplo:
 
@@ -166,17 +167,21 @@ export function SongEditPage() {
 
   const onPdf = async (file: File | undefined) => {
     if (!file) return;
-    if (model.some((s) => !isEmptySection(s)) && !confirm('Substituir a cifra atual pelo conteúdo do PDF?')) return;
+    if (
+      model.some((s) => !isEmptySection(s)) &&
+      !(await ask({ title: 'Substituir a cifra?', message: 'A cifra que está aqui vai ser trocada pelo conteúdo do PDF.', confirm: 'Substituir', cancel: 'Manter a atual' }))
+    )
+      return;
     setBusy(true);
     try {
       const r = await readPdf(file);
       if (!r.text.trim()) {
-        alert('Não encontrei texto neste PDF. Se ele for uma foto ou digitalização, não dá para ler as cifras.');
+        await tell('Se o PDF for uma foto ou digitalização, não dá para ler as cifras.', 'Não encontrei texto neste PDF');
         return;
       }
       applyImport(r.text, r.title, r.artist);
     } catch (e) {
-      alert('Não consegui ler este PDF: ' + (e as Error).message);
+      await tell((e as Error).message, 'Não consegui ler este PDF');
     } finally {
       setBusy(false);
     }
@@ -203,50 +208,56 @@ export function SongEditPage() {
 
   const save = async () => {
     if (!title.trim()) {
-      alert('Dê um nome para a música.');
+      await tell('Dê um nome para a música antes de salvar.', 'Falta o nome');
       return;
     }
     if (sections.length === 0) {
-      alert('Cole a cifra, importe um PDF ou escreva a letra da música.');
+      await tell('Cole a cifra, importe um PDF ou escreva a letra da música.', 'A música está vazia');
       return;
     }
     const same = findSameSong(await db.songs.toArray(), draft, original?.id);
     if (
       same &&
-      !confirm(
-        `Já existe a música “${same.title}”${same.artist ? ` — ${same.artist}` : ''}.\n\n` +
-          `OK = salvar mesmo assim (ficam as duas)\nCancelar = voltar e conferir`,
-      )
+      !(await ask({
+        title: 'Essa música já existe',
+        message: `Já tem “${same.title}”${same.artist ? ` — ${same.artist}` : ''} no app. Salvando, ficam as duas.`,
+        confirm: 'Salvar mesmo assim',
+        cancel: 'Voltar e conferir',
+      }))
     )
       return;
     setSaving(true);
     try {
       const saved = original ? await updateSong(draft) : await createSong(draft);
       navigate(`/musicas/${saved.id}`, { replace: true });
+      toast('Música salva');
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.current) {
         const current = songFromServer(e.current);
         const who = current.updatedBy ?? 'Outra pessoa';
-        const overwrite = confirm(
-          `${who} salvou esta música enquanto você editava.\n\n` +
-            `OK = salvar a SUA versão por cima da dela\nCancelar = descartar suas alterações e ver a versão dela`,
-        );
+        const overwrite = await ask({
+          title: 'Alguém salvou antes de você',
+          message: `${who} salvou esta música enquanto você editava.`,
+          confirm: 'Salvar a minha por cima',
+          cancel: 'Ver a versão dela',
+        });
         if (overwrite) {
           try {
             const saved = await updateSong({ ...draft, version: current.version });
             navigate(`/musicas/${saved.id}`, { replace: true });
+            toast('Música salva');
           } catch (e2) {
-            alert(errorText(e2));
+            await tell(errorText(e2), 'Não foi possível salvar');
           }
         } else {
           load(current);
           setMode('visual');
         }
       } else if (e instanceof ApiError && e.status === 404) {
-        alert('Esta música foi excluída por outra pessoa.');
+        await tell('Esta música foi excluída por outra pessoa.', 'Música excluída');
         navigate('/musicas', { replace: true });
       } else {
-        alert('Não foi possível salvar: ' + errorText(e));
+        await tell(errorText(e), 'Não foi possível salvar');
       }
     } finally {
       setSaving(false);
@@ -256,13 +267,21 @@ export function SongEditPage() {
   const remove = async () => {
     if (!original) return;
     const used = (await db.setlists.toArray()).filter((sl) => sl.items.some((i) => i.songId === original.id));
-    const warn = used.length ? `\n\nEla está em ${used.length} repertório(s) e será removida deles.` : '';
-    if (!confirm(`Excluir “${original.title}” para todos?${warn}`)) return;
+    const warn = used.length ? ` Ela está em ${used.length} repertório(s) e sai deles também.` : '';
+    const ok = await ask({
+      title: 'Excluir música?',
+      message: `“${original.title}” some para todos.${warn}`,
+      confirm: 'Excluir',
+      cancel: 'Manter',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await removeSong(original.id);
       navigate('/musicas', { replace: true });
+      toast('Música excluída');
     } catch (e) {
-      alert('Não foi possível excluir: ' + errorText(e));
+      await tell(errorText(e), 'Não foi possível excluir');
     }
   };
 
@@ -281,17 +300,13 @@ export function SongEditPage() {
       {original?.updatedBy && <p className="muted small">Última alteração: {original.updatedBy}</p>}
 
       <div className="form">
-        <label>
-          Nome
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nome da música" />
-        </label>
-        <label>
-          Artista / ministério
-          <input value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="Opcional" />
-        </label>
         <div className="form-row">
-          <label>
-            Tom original
+          <label className="grow">
+            Nome
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nome da música" />
+          </label>
+          <label className="key-field">
+            Tom
             <select value={key} onChange={(e) => setKey(e.target.value)}>
               <option value="">—</option>
               {[...MAJOR_KEYS, ...MINOR_KEYS].map((k) => (
@@ -302,6 +317,22 @@ export function SongEditPage() {
               {key && !keyOptions.includes(key) && <option value={key}>{key}</option>}
             </select>
           </label>
+        </div>
+        <label>
+          Artista / ministério
+          <input value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="Opcional" />
+        </label>
+        <details className="details-box">
+          <summary>
+            <span className="grow">Detalhes</span>
+            <span className="muted small">
+              {[bpm ? `${bpm} bpm` : 'sem BPM', `${beatsPerBar === 6 ? '6/8' : `${beatsPerBar}/4`}`, notes.trim() ? 'com observações' : '']
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <Icon name="chevronDown" size={18} />
+          </summary>
+        <div className="form-row">
           <label>
             BPM
             <div className="inline">
@@ -329,10 +360,18 @@ export function SongEditPage() {
             </select>
           </label>
         </div>
-        <p className="muted small">
-          O BPM é usado para calcular a velocidade da rolagem automática. Não sabe? Toque no botão <b>Tap</b> no ritmo da
-          música (pelo menos 4 vezes).
+        <p className="hint">
+          <Icon name="info" size={16} />
+          <span>
+            O BPM define a velocidade da rolagem automática. Não sabe? Toque em <b>Tap</b> no ritmo da música (4 vezes ou
+            mais).
+          </span>
         </p>
+        <label>
+          Observações
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Opcional" />
+        </label>
+        </details>
 
         <div className="editor-bar">
           <div className="tabs">
@@ -440,11 +479,6 @@ export function SongEditPage() {
             />
           </>
         )}
-
-        <label>
-          Observações
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Opcional" />
-        </label>
 
         {original && (
           <button className="btn danger" onClick={remove} disabled={!canEditNow}>

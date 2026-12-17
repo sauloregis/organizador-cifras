@@ -6,7 +6,10 @@ export interface Prefs {
   fontSize: number;
   showChords: boolean;
   showSectionLabels: boolean;
-  theme: 'dark' | 'light';
+  /** 'auto' segue o claro/escuro do celular. */
+  theme: 'dark' | 'light' | 'auto';
+  /** Na hora de tocar, parte repetida aparece como "Refrão ×2" ou só com o nome. */
+  collapseRepeats: boolean;
   /** Ajuste fino da rolagem automática por música (multiplicador). */
   scrollFactor: Record<string, number>;
 }
@@ -17,6 +20,7 @@ const DEFAULTS: Prefs = {
   showChords: true,
   showSectionLabels: true,
   theme: 'dark',
+  collapseRepeats: true,
   scrollFactor: {},
 };
 

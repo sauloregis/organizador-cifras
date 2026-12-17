@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   buildSegments,
   parseLines,
@@ -10,6 +10,7 @@ import {
 } from '../lib/chords';
 import type { Section, Song } from '../lib/types';
 import { resolveArrangement } from '../lib/songText';
+import { groupRepeats } from '../lib/repeats';
 
 interface Props {
   song: Song;
@@ -18,39 +19,78 @@ interface Props {
   arrangement?: string[];
   showChords: boolean;
   showLabels: boolean;
+  /** "Refrão, Refrão" vira "Refrão ×2"; parte que volta depois aparece só com o nome (toque para abrir). */
+  collapseRepeats?: boolean;
 }
 
 /** Corpo da música: seções na ordem do arranjo, já transpostas. */
-export const SongBody = memo(function SongBody({ song, toKey, arrangement, showChords, showLabels }: Props) {
-  const sections = resolveArrangement(song, arrangement);
+export const SongBody = memo(function SongBody({ song, toKey, arrangement, showChords, showLabels, collapseRepeats = false }: Props) {
+  const blocks = groupRepeats(resolveArrangement(song, arrangement), collapseRepeats);
   const target = toKey || song.key;
   const semis = semitonesBetween(song.key, target);
   const flats = prefersFlats(target);
 
   return (
     <div className="song-body">
-      {sections.map((s, i) => (
-        <SectionView
-          key={i}
-          section={s}
-          semis={semis}
-          flats={flats}
-          showChords={showChords}
-          showLabel={showLabels}
-        />
-      ))}
+      {blocks.map((b, i) =>
+        b.first ? (
+          <SectionView
+            key={i}
+            section={b.section}
+            count={b.count}
+            semis={semis}
+            flats={flats}
+            showChords={showChords}
+            showLabel={showLabels}
+          />
+        ) : (
+          <RepeatView key={i} section={b.section} count={b.count} semis={semis} flats={flats} showChords={showChords} />
+        ),
+      )}
     </div>
   );
 });
 
+/** Parte que já apareceu antes: só o nome; tocando, abre a parte inteira. */
+function RepeatView({
+  section,
+  count,
+  semis,
+  flats,
+  showChords,
+}: {
+  section: Section;
+  count: number;
+  semis: number;
+  flats: boolean;
+  showChords: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`repeat t-${section.type}${open ? ' open' : ''}`}>
+      <button type="button" className="repeat-chip" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="repeat-icon" aria-hidden>
+          ↻
+        </span>
+        <span className="repeat-name">{section.label}</span>
+        {count > 1 && <span className="repeat-count">×{count}</span>}
+        <span className="repeat-hint">{open ? 'fechar' : 'ver'}</span>
+      </button>
+      {open && <SectionView section={section} count={1} semis={semis} flats={flats} showChords={showChords} showLabel={false} />}
+    </div>
+  );
+}
+
 const SectionView = memo(function SectionView({
   section,
+  count,
   semis,
   flats,
   showChords,
   showLabel,
 }: {
   section: Section;
+  count: number;
   semis: number;
   flats: boolean;
   showChords: boolean;
@@ -65,7 +105,12 @@ const SectionView = memo(function SectionView({
 
   return (
     <section className={`sec t-${section.type}`}>
-      {showLabel && <div className="sec-label">{section.label}</div>}
+      {(showLabel || count > 1) && (
+        <div className="sec-label">
+          {showLabel && section.label}
+          {count > 1 && <span className="sec-count">×{count}</span>}
+        </div>
+      )}
       <div className="sec-lines">
         {lines.map((line, i) => (
           <LineView key={i} line={line} semis={semis} flats={flats} />
