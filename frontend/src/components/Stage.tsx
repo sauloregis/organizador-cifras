@@ -8,6 +8,7 @@ import { KeyPicker } from './KeyPicker';
 import { DisplaySheet } from './DisplaySheet';
 import { Sheet } from './Dialogs';
 import { Icon } from './Icon';
+import { displayTitle } from '../lib/util';
 
 export interface StageEntry {
   id: string;
@@ -138,7 +139,7 @@ export function Stage({ title, entries, onBack, onKeyChange, actions }: Props) {
           <Icon name="back" />
         </button>
         <button className="toolbar-title" onClick={() => multi && setShowList(true)} disabled={!multi}>
-          <strong>{song.title}</strong>
+          <strong>{displayTitle(song.title)}</strong>
           {multi && (
             <small>
               {current + 1} de {entries.length} · {title}
@@ -162,7 +163,7 @@ export function Stage({ title, entries, onBack, onKeyChange, actions }: Props) {
             <div className="song-head-title">
               {multi && <span className="num">{current + 1}</span>}
               <div>
-                <h2>{song.title}</h2>
+                <h2>{displayTitle(song.title)}</h2>
                 {song.artist && <small className="muted">{song.artist}</small>}
               </div>
             </div>
@@ -191,7 +192,7 @@ export function Stage({ title, entries, onBack, onKeyChange, actions }: Props) {
               <button className="next-card" onClick={() => goTo(current + 1)}>
                 <span className="grow">
                   <small>Próxima música</small>
-                  <strong>{next.song.title}</strong>
+                  <strong>{displayTitle(next.song.title)}</strong>
                 </span>
                 <span className="pill">{next.toKey || next.song.key}</span>
                 <Icon name="next" />
@@ -228,7 +229,7 @@ export function Stage({ title, entries, onBack, onKeyChange, actions }: Props) {
               <small>
                 {current + 1} de {entries.length}
               </small>
-              <span>{next ? `Próxima: ${next.song.title}` : 'Última música'}</span>
+              <span>{next ? `Próxima: ${displayTitle(next.song.title)}` : 'Última música'}</span>
             </button>
           ) : (
             <span className="muted small">Rolagem automática</span>
@@ -259,7 +260,7 @@ export function Stage({ title, entries, onBack, onKeyChange, actions }: Props) {
                   }}
                 >
                   <span className="num">{i + 1}</span>
-                  <span className="grow">{e.song.title}</span>
+                  <span className="grow">{displayTitle(e.song.title)}</span>
                   <span className="pill">{e.toKey || e.song.key}</span>
                 </button>
               </li>

@@ -16,7 +16,7 @@ import { Icon } from '../components/Icon';
 import { SortableList } from '../components/SortableList';
 import { ask, tell, toast } from '../components/Dialogs';
 import { songStats, statsText, type SongStats } from '../lib/songStats';
-import { formatLongDate, relativeDay } from '../lib/util';
+import { displayTitle, formatLongDate, relativeDay } from '../lib/util';
 
 const sameOrder = (a?: string[], b?: string[]) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -111,7 +111,7 @@ export function SetlistEditPage() {
 
   const addSong = (song: Song) => {
     update((s) => ({ ...s, items: [...s.items, { id: newId(), songId: song.id }] }));
-    toast(`“${song.title}” adicionada`);
+    toast(`“${displayTitle(song.title)}” adicionada`);
   };
 
   if (!allowed) return <Navigate to={`/repertorios/${id}/tocar`} replace />;
@@ -227,7 +227,7 @@ export function SetlistEditPage() {
                 {handle}
                 <span className="num">{index + 1}</span>
                 <button className="item-main" onClick={() => setOpenItem(open ? null : item.id)} aria-expanded={open}>
-                  <span className="row-title">{song?.title ?? 'Música não encontrada'}</span>
+                  <span className="row-title">{song ? displayTitle(song.title) : 'Música não encontrada'}</span>
                   <span className="item-tags">
                     {song?.artist && <span className="muted">{song.artist}</span>}
                     {item.arrangement && <span className="tag">ordem própria</span>}
@@ -285,7 +285,7 @@ export function SetlistEditPage() {
                     onClick={() => {
                       update((s) => ({ ...s, items: s.items.filter((i) => i.id !== item.id) }));
                       setOpenItem(null);
-                      toast(`“${song.title}” saiu do repertório`);
+                      toast(`“${displayTitle(song.title)}” saiu do repertório`);
                     }}
                   >
                     <Icon name="trash" size={16} /> Tirar do repertório
@@ -378,7 +378,7 @@ function SongPicker({
               <li key={s.id}>
                 <button className="list-row" onClick={() => onPick(s)}>
                   <div className="grow">
-                    <div className="row-title">{s.title}</div>
+                    <div className="row-title">{displayTitle(s.title)}</div>
                     {s.artist && <div className="muted small">{s.artist}</div>}
                     {snippet ? <SearchSnippet snippet={snippet} /> : <div className="stats-line">{statsText(stats.get(s.id))}</div>}
                   </div>

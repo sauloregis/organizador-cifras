@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { discardLegacy, uploadPayload } from '../lib/legacy';
 import { errorText } from '../lib/repo';
 import type { SharePayload } from '../lib/types';
-import { byTitle, formatDate } from '../lib/util';
+import { displayTitle, byTitle, formatDate } from '../lib/util';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { Icon } from '../components/Icon';
 import { tell } from '../components/Dialogs';
@@ -73,7 +73,7 @@ export function ImportPage() {
           {[...payload.songs].sort(byTitle).map((song) => (
             <li key={song.id} className="list-row">
               <div className="grow">
-                <div className="row-title">{song.title}</div>
+                <div className="row-title">{displayTitle(song.title)}</div>
                 {song.artist && <div className="muted small">{song.artist}</div>}
               </div>
               {song.key && <span className="pill">{song.key}</span>}

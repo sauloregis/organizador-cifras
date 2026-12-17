@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { createSetlist, errorText } from '../lib/repo';
 import { useSyncState } from '../lib/sync';
-import { daysUntil, formatDate, formatLongDate, nextSunday, relativeDay, todayISO } from '../lib/util';
+import { displayTitle, daysUntil, formatDate, formatLongDate, nextSunday, relativeDay, todayISO } from '../lib/util';
 import type { Setlist, Song } from '../lib/types';
 import { PageHeader, useCanEditNow } from '../components/Layout';
 import { tell } from '../components/Dialogs';
@@ -122,7 +122,7 @@ function NextCard({ setlist, songMap, canEdit }: { setlist: Setlist; songMap: Ma
         <ol className="next-service-songs">
           {items.slice(0, PREVIEW).map(({ item, song }) => (
             <li key={item.id}>
-              <span className="grow">{song!.title}</span>
+              <span className="grow">{displayTitle(song!.title)}</span>
               {song!.key && <span className="pill">{item.key || song!.key}</span>}
             </li>
           ))}

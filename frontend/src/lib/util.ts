@@ -71,3 +71,47 @@ export function relativeDay(iso: string, today = todayISO()): string {
   const anos = Math.round(p / 365);
   return anos === 1 ? 'há 1 ano' : `há ${anos} anos`;
 }
+
+// ---------------------------------------------------------------------------
+// Títulos: só a primeira letra maiúscula ("230 ADORAÇÃO" → "230 Adoração"),
+// mantendo maiúsculos os nomes de Deus e nomes próprios comuns nos louvores.
+
+const PROPER = new Map(
+  [
+    'Deus', 'Jesus', 'Cristo', 'Senhor', 'Pai', 'Espírito', 'Emanuel', 'Messias', 'Jeová', 'Javé', 'Yeshua', 'Yahweh',
+    'Cordeiro', 'Salvador', 'Redentor', 'Altíssimo', 'Onipotente', 'Rei', 'Aba', 'Adonai', 'Elohim',
+    'Belém', 'Sião', 'Israel', 'Jerusalém', 'Calvário', 'Gólgota', 'Getsêmani', 'Galileia',
+    'Jordão', 'Canaã', 'Nazaré', 'Maria', 'José', 'Davi', 'Abraão', 'Moisés', 'Elias', 'Pedro', 'Paulo', 'Natal',
+    'Páscoa', 'Bíblia', 'Trindade', 'Verbo',
+  ].map((w) => [w.toLocaleLowerCase('pt-BR'), w]),
+);
+
+const upperFirst = (w: string) => {
+  const i = w.search(/\p{L}/u);
+  return i < 0 ? w : w.slice(0, i) + w[i].toLocaleUpperCase('pt-BR') + w.slice(i + 1);
+};
+
+export function displayTitle(title: string): string {
+  if (!title) return title;
+  let firstDone = false;
+  let prev = '';
+  return title
+    .split(/(\s+)/)
+    .map((tok) => {
+      if (!tok.trim()) return tok;
+      // tom e compasso que alguns hinários põem no título ("G", "F#m", "4/4") ficam como estão
+      if (/^[A-G][#b]?m?\d?[.,;:]?$/.test(tok) && !/^[AE][.,;:]?$/.test(tok) && firstDone) {
+        prev = '';
+        return tok;
+      }
+      const lower = tok.toLocaleLowerCase('pt-BR');
+      const core = lower.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+      let out = lower;
+      if (PROPER.has(core) || (prev === 'espírito' && core === 'santo')) out = upperFirst(lower);
+      else if (!firstDone && core) out = upperFirst(lower);
+      if (core) firstDone = true;
+      prev = core;
+      return out;
+    })
+    .join('');
+}

@@ -19,6 +19,7 @@ import { SectionsEditor, type StructureOp } from '../components/SectionsEditor';
 import { SongBody } from '../components/SongBody';
 import { Icon } from '../components/Icon';
 import { ask, tell, toast } from '../components/Dialogs';
+import { displayTitle } from '../lib/util';
 
 const PLACEHOLDER = `Cole aqui a cifra. Exemplo:
 
@@ -220,7 +221,7 @@ export function SongEditPage() {
       same &&
       !(await ask({
         title: 'Essa música já existe',
-        message: `Já tem “${same.title}”${same.artist ? ` — ${same.artist}` : ''} no app. Salvando, ficam as duas.`,
+        message: `Já tem “${displayTitle(same.title)}”${same.artist ? ` — ${same.artist}` : ''} no app. Salvando, ficam as duas.`,
         confirm: 'Salvar mesmo assim',
         cancel: 'Voltar e conferir',
       }))
@@ -270,7 +271,7 @@ export function SongEditPage() {
     const warn = used.length ? ` Ela está em ${used.length} repertório(s) e sai deles também.` : '';
     const ok = await ask({
       title: 'Excluir música?',
-      message: `“${original.title}” some para todos.${warn}`,
+      message: `“${displayTitle(original.title)}” some para todos.${warn}`,
       confirm: 'Excluir',
       cancel: 'Manter',
       danger: true,

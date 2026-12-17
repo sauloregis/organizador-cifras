@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon';
 import { tell } from '../components/Dialogs';
 import { songStats, statsText } from '../lib/songStats';
 import { MAJOR_KEYS, MINOR_KEYS } from '../lib/chords';
+import { displayTitle } from '../lib/util';
 
 export function SongsPage() {
   const navigate = useNavigate();
@@ -157,7 +158,7 @@ export function SongsPage() {
           <li key={s.id}>
             <Link to={`/musicas/${s.id}`} className="list-row">
               <div className="grow">
-                <div className="row-title">{s.title}</div>
+                <div className="row-title">{displayTitle(s.title)}</div>
                 {s.artist && <div className="muted small">{s.artist}</div>}
                 {snippet ? <SearchSnippet snippet={snippet} /> : <div className="stats-line">{statsText(stats.get(s.id))}</div>}
               </div>

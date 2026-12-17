@@ -6,6 +6,7 @@ import { canEdit, useSession } from '../lib/session';
 import { shareAppLink } from '../lib/share';
 import { Stage } from '../components/Stage';
 import { Icon } from '../components/Icon';
+import { displayTitle } from '../lib/util';
 
 export function SongViewPage() {
   const { id } = useParams();
@@ -28,7 +29,7 @@ export function SongViewPage() {
 
   return (
     <Stage
-      title={song.title}
+      title={displayTitle(song.title)}
       entries={[{ id: song.id, song, toKey }]}
       onBack={() => navigate('/musicas')}
       onKeyChange={(_, k) => setToKey(k)}
