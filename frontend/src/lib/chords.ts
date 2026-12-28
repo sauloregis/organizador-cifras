@@ -257,10 +257,17 @@ export interface Part {
   text: string;
 }
 
-export type Segment = { type: 'word'; parts: Part[] } | { type: 'space'; text: string };
+/** `tail`: acordes tocados depois da última palavra (transição), mantidos juntos. */
+export type Segment = { type: 'word'; parts: Part[] } | { type: 'space'; text: string } | { type: 'tail'; chords: string };
 
-export function buildSegments(tokens: Token[], lyric: string): Segment[] {
-  const sorted = [...tokens].sort((a, b) => a.col - b.col).map((t) => ({ ...t }));
+/** Espaço máximo (em caracteres) entre a letra e a transição, para ela não ir longe demais na tela. */
+const MAX_TAIL_GAP = 8;
+
+export function buildSegments(tokens: Token[], fullLyric: string): Segment[] {
+  const lyric = fullLyric.trimEnd();
+  const all = [...tokens].sort((a, b) => a.col - b.col).map((t) => ({ ...t }));
+  const sorted = all.filter((t) => t.col < lyric.length);
+  const tail = all.filter((t) => t.col >= lyric.length);
   // Acorde que caiu no espaço logo antes de uma palavra (até 2 colunas) é ancorado nela;
   // senão a palavra seria empurrada e abriria um buraco na letra.
   sorted.forEach((t, i) => {
@@ -269,15 +276,13 @@ export function buildSegments(tokens: Token[], lyric: string): Segment[] {
     const nextCol = sorted[i + 1]?.col ?? Infinity;
     if (col !== t.col && col < lyric.length && lyric[col] !== ' ' && col < nextCol) t.col = col;
   });
-  const lastCol = sorted.length ? sorted[sorted.length - 1].col : 0;
-  const text = lyric.length <= lastCol ? lyric.padEnd(lastCol, ' ') : lyric;
 
   const pieces: Part[] = [];
-  const first = sorted[0]?.col ?? text.length;
-  if (first > 0) pieces.push({ text: text.slice(0, first) });
+  const first = sorted[0]?.col ?? lyric.length;
+  if (first > 0) pieces.push({ text: lyric.slice(0, first) });
   sorted.forEach((t, i) => {
-    const end = i + 1 < sorted.length ? sorted[i + 1].col : text.length;
-    pieces.push({ chord: t.text, text: text.slice(t.col, end) });
+    const end = i + 1 < sorted.length ? sorted[i + 1].col : lyric.length;
+    pieces.push({ chord: t.text, text: lyric.slice(t.col, end) });
   });
 
   const segments: Segment[] = [];
@@ -287,15 +292,6 @@ export function buildSegments(tokens: Token[], lyric: string): Segment[] {
     current = null;
   };
   for (const piece of pieces) {
-    // acorde logo depois da última letra ("procurar" + D): vira um bloco à parte, com espaço antes,
-    // senão aparece grudado na palavra ("procurarD")
-    if (piece.chord && piece.text === '') {
-      flush();
-      const prev = segments[segments.length - 1];
-      if (prev && prev.type === 'word') segments.push({ type: 'space', text: ' ' });
-      segments.push({ type: 'word', parts: [{ chord: piece.chord, text: '' }] });
-      continue;
-    }
     let subs = piece.text.split(/(\s+)/).filter((s) => s !== '');
     if (subs.length === 0) subs = [''];
     subs.forEach((s, idx) => {
@@ -312,6 +308,14 @@ export function buildSegments(tokens: Token[], lyric: string): Segment[] {
     });
   }
   flush();
+
+  // acordes além da letra ("bendito      G  F  G"): um bloco só, sempre com espaço antes
+  // para não grudar na última palavra
+  if (tail.length) {
+    const start = tail[0].col;
+    if (segments.length) segments.push({ type: 'space', text: ' '.repeat(Math.min(MAX_TAIL_GAP, Math.max(1, start - lyric.length))) });
+    segments.push({ type: 'tail', chords: tokensToString(tail.map((t) => ({ ...t, col: t.col - start }))) });
+  }
   return segments;
 }
 

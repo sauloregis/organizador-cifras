@@ -147,9 +147,13 @@ function LineView({ line, semis, flats }: { line: Line; semis: number; flats: bo
         <div className="ln pair">
           {segments.map((seg, i) =>
             seg.type === 'space' ? (
-              <span key={i} className="p">
-                <span className="c" />
-                <span className="l">{seg.text}</span>
+              <span key={i} className="gap">
+                {seg.text}
+              </span>
+            ) : seg.type === 'tail' ? (
+              <span key={i} className="p tail">
+                <span className="c">{seg.chords}</span>
+                <span className="l" />
               </span>
             ) : (
               <span key={i} className="w">

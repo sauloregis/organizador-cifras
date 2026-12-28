@@ -34,6 +34,9 @@ interface Props {
 
 const TYPES = Object.keys(SECTION_TYPE_NAMES) as SectionType[];
 
+/** Colunas livres depois da letra, para acordes de transição ("bendito    G  F  G"). */
+const EXTRA_COLS = 12;
+
 const collision: CollisionDetection = (args) => {
   const lines = args.droppableContainers.filter((c) => String(c.id).startsWith('l:'));
   const secs = args.droppableContainers.filter((c) => String(c.id).startsWith('d:'));
@@ -51,6 +54,9 @@ interface ChordDrag {
   startX: number;
   startY: number;
   grabX: number;
+  /** Área que rola para o lado, e quanto estava rolada no começo do arrasto. */
+  scroller: HTMLElement | null;
+  startScroll: number;
   moved: boolean;
 }
 
@@ -275,7 +281,18 @@ export function SectionsEditor({ model, onChange }: Props) {
         /* alguns navegadores recusam a captura; o arrasto continua funcionando */
       }
       const rect = e.currentTarget.getBoundingClientRect();
-      chordDrag.current = { secId, lineId, chord, startX: e.clientX, startY: e.clientY, grabX: e.clientX - rect.left, moved: false };
+      const scroller = e.currentTarget.closest<HTMLElement>('.ed-lines');
+      chordDrag.current = {
+        secId,
+        lineId,
+        chord,
+        startX: e.clientX,
+        startY: e.clientY,
+        grabX: e.clientX - rect.left,
+        scroller,
+        startScroll: scroller?.scrollLeft ?? 0,
+        moved: false,
+      };
     },
     onPointerMove: (e: RPointerEvent<HTMLSpanElement>) => {
       const d = chordDrag.current;
@@ -284,7 +301,13 @@ export function SectionsEditor({ model, onChange }: Props) {
       const dy = e.clientY - d.startY;
       if (!d.moved && Math.hypot(dx, dy) < 5) return;
       d.moved = true;
-      setChordDelta({ id: d.chord.id, dx, dy });
+      // perto da borda, rola a linha para o lado: é assim que o acorde vai para depois da letra no celular
+      if (d.scroller) {
+        const box = d.scroller.getBoundingClientRect();
+        if (e.clientX > box.right - 36) d.scroller.scrollLeft += 10;
+        else if (e.clientX < box.left + 36) d.scroller.scrollLeft -= 10;
+      }
+      setChordDelta({ id: d.chord.id, dx: dx + (d.scroller ? d.scroller.scrollLeft - d.startScroll : 0), dy });
       if (e.clientY < 70) window.scrollBy(0, -10);
       else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 10);
     },
@@ -324,7 +347,7 @@ export function SectionsEditor({ model, onChange }: Props) {
       </span>
       <p className="muted small ed-tips">
         Arraste um <b className="chord-text">acorde</b> para outra sílaba ou linha. Toque nele para editar; toque no espaço acima
-        da letra para adicionar. Use <Icon name="grip" size={14} /> para mover linhas, inclusive para outra parte.
+        da letra (ou depois dela, para uma transição) para adicionar. Use <Icon name="grip" size={14} /> para mover linhas, inclusive para outra parte.
       </p>
 
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setActiveLine(null)}>
@@ -473,7 +496,7 @@ function LineRow({
           <>
             <div
               className="ed-chords"
-              style={{ minWidth: `${width + 4}ch` }}
+              style={{ minWidth: `${width + EXTRA_COLS}ch` }}
               onClick={(e) => e.target === e.currentTarget && onAddChord(e.clientX, e.currentTarget.getBoundingClientRect().left)}
             >
               {line.chords.map((c) => {

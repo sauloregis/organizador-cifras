@@ -876,6 +876,19 @@ code {
 }
 .p > .l {
   white-space: pre;
+  min-height: 1.35em; /* sem letra embaixo, o acorde continua na linha de cima */
+}
+/* espaço entre palavras: some no fim da linha em vez de empurrar a de baixo */
+.gap {
+  white-space: pre-wrap;
+}
+/* transição depois da letra: fica inteira; se não couber, desce junta */
+.p.tail {
+  max-width: 100%;
+}
+.p.tail > .c {
+  white-space: pre-wrap;
+  padding-right: 0;
 }
 
 /* ---------- arrastar ---------- */
@@ -970,6 +983,8 @@ li.dragging,
   min-width: 0;
 }
 .ed-lines {
+  display: grid; /* todas as linhas com a largura da maior */
+  align-content: start;
   overflow-x: auto;
   min-height: 36px;
   border-radius: 8px;
@@ -1002,6 +1017,7 @@ li.dragging,
   background: var(--bg2);
 }
 .ed-line-body {
+  flex: 1; /* dá para tocar à direita da letra e pôr acordes de transição */
   font-family: var(--mono);
   font-size: 14px;
   line-height: 1.5;

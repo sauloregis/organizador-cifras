@@ -87,18 +87,40 @@ describe('buildSegments', () => {
 
   it('acorde depois do fim da letra continua visível', () => {
     const segs = buildSegments(chordTokens('G          C')!, 'Amém');
-    const last = segs[segs.length - 1];
-    expect(last).toEqual({ type: 'word', parts: [{ chord: 'C', text: '' }] });
+    expect(segs).toEqual([
+      { type: 'word', parts: [{ chord: 'G', text: 'Amém' }] },
+      { type: 'space', text: '       ' },
+      { type: 'tail', chords: 'C' },
+    ]);
   });
 
   it('acorde logo depois da última letra não gruda na palavra', () => {
-    //                                     col 8 = logo depois de "procurar"
     const segs = buildSegments(chordTokens('C       D')!, 'procurar');
     expect(segs).toEqual([
       { type: 'word', parts: [{ chord: 'C', text: 'procurar' }] },
       { type: 'space', text: ' ' },
-      { type: 'word', parts: [{ chord: 'D', text: '' }] },
+      { type: 'tail', chords: 'D' },
     ]);
+  });
+
+  it('transição depois da letra fica num bloco só, com o espaçamento entre os acordes', () => {
+    const [line] = parseLines('C                                  G  F  G\nSenhor, Deus    bendito');
+    if (line.kind !== 'pair') throw new Error('deveria ser cifra + letra');
+    const segs = buildSegments(line.chords, line.lyric);
+    expect(segs.slice(-3)).toEqual([
+      { type: 'word', parts: [{ text: 'bendito' }] },
+      { type: 'space', text: ' '.repeat(8) }, // distância limitada para caber no celular
+      { type: 'tail', chords: 'G  F  G' },
+    ]);
+    // muda de tom junto com o resto
+    const up = buildSegments(transposeTokens(line.chords, 2, false), line.lyric);
+    expect(up[up.length - 1]).toEqual({ type: 'tail', chords: 'A  G  A' });
+  });
+
+  it('linha só com acordes depois da letra', () => {
+    const segs = buildSegments(chordTokens('               G  F')!, 'Santo é Deus');
+    expect(segs[0]).toEqual({ type: 'word', parts: [{ text: 'Santo' }] });
+    expect(segs[segs.length - 1]).toEqual({ type: 'tail', chords: 'G  F' });
   });
 });
 
