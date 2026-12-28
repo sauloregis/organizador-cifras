@@ -16,6 +16,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { normalizeChord } from '../lib/chords';
 import { SECTION_TYPE_NAMES, sectionTypeFromLabel } from '../lib/songText';
 import { defaultLabel, isEmptySection, normalizeChords, uid, type EChord, type ELine, type ESection } from '../lib/editorModel';
 import type { SectionType } from '../lib/types';
@@ -122,7 +123,7 @@ export function SectionsEditor({ model, onChange }: Props) {
   const editChord = (secId: string, lineId: string, chord: EChord) => {
     const v = prompt('Acorde (deixe vazio para apagar):', chord.text);
     if (v === null) return;
-    const text = v.trim().replace(/\s+/g, '');
+    const text = normalizeChord(v.trim().replace(/\s+/g, ''));
     mapLine(secId, lineId, (l) => ({
       ...l,
       chords: normalizeChords(text ? l.chords.map((c) => (c.id === chord.id ? { ...c, text } : c)) : l.chords.filter((c) => c.id !== chord.id)),
@@ -131,7 +132,7 @@ export function SectionsEditor({ model, onChange }: Props) {
 
   const addChord = (secId: string, lineId: string, col: number) => {
     const v = prompt('Novo acorde:');
-    const text = v?.trim().replace(/\s+/g, '');
+    const text = normalizeChord(v?.trim().replace(/\s+/g, '') ?? '');
     if (!text) return;
     mapLine(secId, lineId, (l) => ({
       ...l,

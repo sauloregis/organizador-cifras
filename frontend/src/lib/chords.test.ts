@@ -3,6 +3,7 @@ import {
   buildSegments,
   chordTokens,
   isChord,
+  normalizeChord,
   parseLines,
   semitonesBetween,
   shiftKey,
@@ -243,5 +244,40 @@ describe('acordes grudados só de letras', () => {
   it('sozinho continua sendo letra', () => {
     expect(chordTokens('BEBE')).toBeNull();
     expect(chordTokens('CABE')).toBeNull();
+  });
+});
+
+describe('acordes diminutos', () => {
+  const texts = (l: string) => chordTokens(l)?.map((t) => t.text);
+
+  it('reconhece as formas de escrever', () => {
+    for (const c of ['F#°', 'F#º', 'F#dim', 'F#O', 'G#o', 'Bbo', 'C°7', 'F#O7', 'Cdim7', 'F#°/A']) expect(isChord(c)).toBe(true);
+    expect(normalizeChord('F#O')).toBe('F#°');
+    expect(normalizeChord('(F#O)')).toBe('(F#°)');
+    expect(normalizeChord('Olhai')).toBe('Olhai');
+  });
+
+  it('"O" elevado do hinário vira diminuto (Hino 239)', () => {
+    expect(texts('F#O C  A- G D  G')).toEqual(['F#°', 'C', 'A-', 'G', 'D', 'G']);
+    expect(parseLines('F#O C  A- G D  G\nUma linha de letra aqui')[0].kind).toBe('pair');
+  });
+
+  it('sem sustenido ou grudado, quando a linha já é cifra', () => {
+    expect(texts('E   FO       F#- B')).toEqual(['E', 'F°', 'F#-', 'B']);
+    expect(texts('D       DOD     B-    A4A')).toEqual(['D', 'D°', 'D', 'B-', 'A4', 'A']);
+    expect(texts('C     D#OCA- D-  G')).toEqual(['C', 'D#°', 'C', 'A-', 'D-', 'G']);
+  });
+
+  it('muda de tom', () => {
+    expect(tokensToString(transposeTokens(chordTokens('F#O  C')!, 2, false))).toBe('G#°  D');
+  });
+
+  it('palavras parecidas continuam sendo letra', () => {
+    for (const l of ['Do', 'Ao', 'DO', 'CEDO', 'DADO', 'Do céu', 'AO DEUS', 'DO CÉU', 'E o Deus']) expect(chordTokens(l)).toBeNull();
+  });
+
+  it('final alternativo entre parênteses', () => {
+    expect(texts('C  E-  F  (C E- F F#O ) 2a vez')).not.toBeUndefined();
+    expect(texts('C  G  ( C G C )2a vez')).not.toBeUndefined();
   });
 });

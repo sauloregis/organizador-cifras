@@ -73,11 +73,13 @@ export function shiftKey(key: string, steps: number): string {
 
 // Raiz + sufixos comuns na notação brasileira: m, 7, 7M, maj7, dim, º, sus4, add9,
 // (9), (4/9), (b5), +, - ... e baixo opcional (/F#).
+// Diminuto também com a letra O ("F#O"): é como sai do PDF o "o" pequeno e elevado dos hinários.
 const CHORD_RE =
-  /^[A-G](?:#|b)?(?:maj|min|dim|aug|sus|add|m|M|º|°|ø|\+|-|[0-9]|#|b|\((?:[^)]*)\)|\/(?=[0-9]))*(?:\/[A-G](?:#|b)?)?$/;
+  /^[A-G](?:#|b)?(?:[oO](?![a-zA-Z]))?(?:maj|min|dim|aug|sus|add|m|M|º|°|ø|\+|-|[0-9]|#|b|\((?:[^)]*)\)|\/(?=[0-9]))*(?:\/[A-G](?:#|b)?)?$/;
 
 // Outros símbolos que aparecem em linhas de cifra: | || |: :| - x2 (2x) ... % /
-const EXTRA_RE = /^(?:\|+|\|?:|:\|?|-+|\.+|%|\/|\*+|\(?[xX]?\d+[xX]?\)?|\(|\)|>|→)$/;
+// e "2a vez" ao lado do final alternativo.
+const EXTRA_RE = /^(?:\)?\d+[aª]|[vV](?:ez(?:es)?|\.)|\|+|\|?:|:\|?|-+|\.+|%|\/|\*+|\(?[xX]?\d+[xX]?\)?|\(|\)|>|→)$/;
 
 function splitPunct(token: string): { pre: string; core: string; post: string } {
   let pre = '';
@@ -101,15 +103,24 @@ function splitPunct(token: string): { pre: string; core: string; post: string } 
   return { pre, core, post };
 }
 
+/** "DO", "AO", "Do": pode ser D°/A° ou uma palavra; só o resto da linha diz qual dos dois é. */
+const AMBIGUOUS_DIM_RE = /^[A-G][oO]$/;
+
 export function isChord(token: string): boolean {
   const { core } = splitPunct(token);
-  return core.length > 0 && CHORD_RE.test(core);
+  return CHORD_RE.test(core) && !AMBIGUOUS_DIM_RE.test(core);
+}
+
+/** Escreve o diminuto sempre com o símbolo: "F#O" → "F#°". */
+export function normalizeChord(token: string): string {
+  return CHORD_RE.test(splitPunct(token).core) ? token.replace(/^([([]*[A-G][#b]?)[oO]/, '$1°') : token;
 }
 
 /**
  * Acordes escritos grudados, comuns em hinários: "D4D" (D4 resolvendo em D), "B-E4", "A-G".
  * Devolve cada acorde com a posição dele dentro do texto, ou null se não for esse caso.
- * Só separa se algum pedaço tiver sufixo — assim uma palavra como "BEBE" não vira B E B E.
+ * Só separa se algum pedaço tiver sufixo — assim "BEBE" não vira B E B E, nem "CEDO" vira C E D°.
+ * Com `loose` (o resto da linha já é cifra), separa também esses casos.
  */
 export function splitGluedChords(token: string, loose = false): { text: string; offset: number }[] | null {
   if (isChord(token)) return null;
@@ -126,11 +137,11 @@ export function splitGluedChords(token: string, loose = false): { text: string; 
     }
     return null;
   };
-  const pieces = cut(core, 2);
-  if (!pieces || pieces.length < 2 || (!loose && pieces.every((p) => p.length === 1))) return null;
+  const pieces = cut(core, loose ? 5 : 2);
+  if (!pieces || pieces.length < 2 || (!loose && pieces.every((p) => p.length === 1 || AMBIGUOUS_DIM_RE.test(p)))) return null;
   let offset = pre.length;
   return pieces.map((p, i) => {
-    const piece = { text: (i === 0 ? pre : '') + p + (i === pieces.length - 1 ? post : ''), offset: i === 0 ? 0 : offset };
+    const piece = { text: normalizeChord((i === 0 ? pre : '') + p + (i === pieces.length - 1 ? post : '')), offset: i === 0 ? 0 : offset };
     offset += p.length;
     return piece;
   });
@@ -177,7 +188,10 @@ function tokenize(line: string): Token[] {
   while ((m = re.exec(line))) {
     const glued = splitGluedChords(m[0]);
     if (glued) for (const g of glued) tokens.push({ col: m.index + g.offset, text: g.text, chord: true });
-    else tokens.push({ col: m.index, text: m[0], chord: isChord(m[0]) });
+    else {
+      const chord = isChord(m[0]);
+      tokens.push({ col: m.index, text: chord ? normalizeChord(m[0]) : m[0], chord });
+    }
   }
   return tokens;
 }
@@ -194,8 +208,9 @@ export function chordTokens(line: string): Token[] | null {
       tokens.push(t);
     } else if (EXTRA_RE.test(t.text)) tokens.push(t);
     else {
-      // "DG" (D e G grudados) só conta se a linha tiver outros acordes de verdade
-      const glued = splitGluedChords(t.text, true);
+      // "DO" (D°) e "DG" (D e G grudados) só contam se a linha tiver outros acordes de verdade
+      const dim = normalizeChord(t.text);
+      const glued = dim !== t.text ? [{ text: dim, offset: 0 }] : splitGluedChords(t.text, true);
       if (!glued) return null;
       loose++;
       for (const g of glued) tokens.push({ col: t.col + g.offset, text: g.text, chord: true });
