@@ -153,7 +153,10 @@ export function SongEditPage() {
     setArrangement((prev) => {
       let arr = prev;
       if (op?.kind === 'split') arr = arr.flatMap((x) => (x === op.from ? [x, op.created] : [x]));
-      if (op?.kind === 'add') arr = [...arr, op.id];
+      if (op?.kind === 'add') {
+        const at = op.after ? arr.indexOf(op.after) + 1 : 0; // 0 = parte de origem fora da ordem: vai para o fim
+        arr = at ? [...arr.slice(0, at), op.id, ...arr.slice(at)] : [...arr, op.id];
+      }
       return arr.filter((x) => ids.has(x));
     });
     seen.current = ids;

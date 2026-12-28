@@ -1,7 +1,7 @@
 // Modelo usado pelo editor visual: cada parte tem linhas, cada linha tem acordes
 // posicionados em colunas sobre a letra. Ids estáveis permitem arrastar os elementos.
 
-import { isChord, parseLines, tokensToString } from './chords';
+import { chordTokens, isChord, parseLines, tokensToString } from './chords';
 import type { Section, SectionType } from './types';
 
 export interface EChord {
@@ -60,6 +60,35 @@ export function normalizeChords(chords: EChord[]): EChord[] {
     out.push(c.col < min ? { ...c, col: min } : c);
   }
   return out;
+}
+
+/** Acordes digitados numa linha só ("G  D/F#  Em"), nas colunas em que foram escritos; null se algo não for acorde. */
+export function chordsFromText(text: string): EChord[] | null {
+  const source = text.trim();
+  if (!source) return null;
+  // no celular é comum sair "g d em"
+  const tokens = chordTokens(source) ?? chordTokens(source.replace(/(^|[\s/])([a-g])/g, (_, before, c) => before + c.toUpperCase()));
+  return tokens && normalizeChords(tokens.map((t) => ({ id: uid('c'), col: t.col, text: t.text })));
+}
+
+/** Cópia dos acordes com ids novos, nas mesmas colunas. */
+export const copyChords = (chords: EChord[]): EChord[] => chords.map((c) => ({ ...c, id: uid('c') }));
+
+export const copyLine = (l: ELine): ELine => ({ ...l, id: uid('l'), chords: copyChords(l.chords) });
+
+/** Cópia de uma parte inteira. O nome muda: duas partes com o mesmo nome se confundem no modo Texto. */
+export function copySection(s: ESection, taken: string[]): ESection {
+  return { ...s, id: uid('s'), label: copyLabel(s, taken), lines: s.lines.map(copyLine) };
+}
+
+/** "Primeira Parte" → "Segunda Parte"; "Refrão" → "Refrão 2"; "Estrofe 1" → "Estrofe 2" (o próximo livre). */
+function copyLabel({ label, type }: ESection, taken: string[]): string {
+  const name = label.trim();
+  if (!name || ORDINALS.some((o) => `${o} parte`.toLowerCase() === name.toLowerCase())) return defaultLabel(name ? 'verse' : type, taken);
+  const used = new Set(taken.map((t) => t.trim().toLowerCase()));
+  const numbered = /^(.*\S)\s+(\d+)$/.exec(name);
+  const base = numbered ? numbered[1] : name;
+  for (let n = numbered ? Number(numbered[2]) + 1 : 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 
 export function linesToContent(lines: ELine[]): string {

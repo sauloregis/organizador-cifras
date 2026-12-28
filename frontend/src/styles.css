@@ -1078,7 +1078,19 @@ li.dragging,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.ed-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ed-paste {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sheet-preview {
+  flex-shrink: 0;
   white-space: pre;
   overflow-x: auto;
   background: var(--bg2);

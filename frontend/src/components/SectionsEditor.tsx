@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -18,15 +18,28 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { normalizeChord } from '../lib/chords';
 import { SECTION_TYPE_NAMES, sectionTypeFromLabel } from '../lib/songText';
-import { defaultLabel, isEmptySection, normalizeChords, uid, type EChord, type ELine, type ESection } from '../lib/editorModel';
+import {
+  chordsFromText,
+  copyChords,
+  copyLine,
+  copySection,
+  defaultLabel,
+  isEmptySection,
+  normalizeChords,
+  uid,
+  type EChord,
+  type ELine,
+  type ESection,
+} from '../lib/editorModel';
 import type { SectionType } from '../lib/types';
 import { Icon } from './Icon';
-import { ask } from './Dialogs';
+import { ask, tell, toast } from './Dialogs';
 
 export type StructureOp =
   | { kind: 'split'; from: string; created: string }
   | { kind: 'remove'; id: string }
-  | { kind: 'add'; id: string };
+  /** `after`: parte copiada; a nova entra logo depois dela na ordem. */
+  | { kind: 'add'; id: string; after?: string };
 
 interface Props {
   model: ESection[];
@@ -37,6 +50,9 @@ const TYPES = Object.keys(SECTION_TYPE_NAMES) as SectionType[];
 
 /** Colunas livres depois da letra, para acordes de transição ("bendito    G  F  G"). */
 const EXTRA_COLS = 12;
+
+/** Cifra copiada. Fica fora do componente para continuar valendo ao trocar de aba ou abrir outra música. */
+let chordClipboard: EChord[] = [];
 
 const collision: CollisionDetection = (args) => {
   const lines = args.droppableContainers.filter((c) => String(c.id).startsWith('l:'));
@@ -88,9 +104,18 @@ export function SectionsEditor({ model, onChange }: Props) {
   const [activeLine, setActiveLine] = useState<ELine | null>(null);
   const [lineMenu, setLineMenu] = useState<{ secId: string; lineId: string } | null>(null);
   const [secMenu, setSecMenu] = useState<string | null>(null);
+  const [copied, setCopied] = useState(chordClipboard);
+  const [newSec, setNewSec] = useState<string | null>(null);
   const [chordDelta, setChordDelta] = useState<{ id: string; dx: number; dy: number } | null>(null);
   const chordDrag = useRef<ChordDrag | null>(null);
   const justDragged = useRef(false);
+
+  // a cópia de uma parte longa nasce fora da tela: rola até ela
+  useEffect(() => {
+    if (!newSec) return;
+    document.querySelector(`[data-sec="${newSec}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setNewSec(null);
+  }, [newSec]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -215,15 +240,68 @@ export function SectionsEditor({ model, onChange }: Props) {
     update((m) => [...m, { id, label: 'Nova', type: 'other', lines: [] }], { kind: 'add', id });
   };
 
-  const addLine = (secId: string) => {
-    const v = prompt('Letra da nova linha (os acordes você adiciona tocando acima dela):');
-    if (v === null) return;
-    update((m) =>
-      m.map((s) =>
-        s.id === secId ? { ...s, lines: [...s.lines, { id: uid('l'), kind: 'music', chords: [], lyric: v, text: '' }] } : s,
-      ),
-    );
+  const duplicateSection = (secId: string) => {
+    const src = modelRef.current.find((s) => s.id === secId);
+    if (!src) return;
+    const copy = copySection(src, modelRef.current.map((s) => s.label));
+    update((m) => m.flatMap((s) => (s.id === secId ? [s, copy] : [s])), { kind: 'add', id: copy.id, after: secId });
+    setNewSec(copy.id);
+    toast(`Parte copiada: “${copy.label}”`);
   };
+
+  /** Coloca a linha logo abaixo de `afterId`, ou no fim da parte. */
+  const insertLine = (secId: string, line: ELine, afterId?: string) =>
+    update((m) =>
+      m.map((s) => {
+        if (s.id !== secId) return s;
+        const idx = s.lines.findIndex((l) => l.id === afterId);
+        const at = idx < 0 ? s.lines.length : idx + 1;
+        return { ...s, lines: [...s.lines.slice(0, at), line, ...s.lines.slice(at)] };
+      }),
+    );
+
+  const addLyricLine = (secId: string, afterId?: string) => {
+    const v = prompt('Letra da nova linha:');
+    if (v === null) return;
+    insertLine(secId, { id: uid('l'), kind: 'music', chords: [], lyric: v, text: '' }, afterId);
+  };
+
+  const addChordLine = async (secId: string, afterId?: string) => {
+    let v: string | null = '';
+    for (;;) {
+      v = prompt('Acordes da nova linha, separados por espaço (ex.: G  D/F#  Em  C):', v);
+      if (!v?.trim()) return;
+      const chords = chordsFromText(v);
+      if (chords) {
+        insertLine(secId, { id: uid('l'), kind: 'music', chords, lyric: null, text: '' }, afterId);
+        return;
+      }
+      await tell(`“${v.trim()}” tem algo que não é acorde. Confira e tente de novo.`, 'Não reconheci a cifra');
+    }
+  };
+
+  const copyChordLine = (line: ELine) => {
+    chordClipboard = copyChords(line.chords);
+    setCopied(chordClipboard);
+    toast('Cifra copiada');
+  };
+
+  const pasteChords = async (secId: string, line: ELine) => {
+    if (
+      line.chords.length &&
+      !(await ask({
+        title: 'Trocar a cifra desta linha?',
+        message: `Sai “${chordNames(line.chords)}” e entra “${chordNames(copied)}”. A letra continua a mesma.`,
+        confirm: 'Trocar',
+        cancel: 'Manter',
+      }))
+    )
+      return;
+    mapLine(secId, line.id, (l) => ({ ...l, kind: 'music', chords: copyChords(copied) }));
+  };
+
+  const pasteAsNewLine = (secId: string, afterId?: string) =>
+    insertLine(secId, { id: uid('l'), kind: 'music', chords: copyChords(copied), lyric: null, text: '' }, afterId);
 
   // ---------- arrastar linhas (dnd-kit) ----------
 
@@ -348,12 +426,13 @@ export function SectionsEditor({ model, onChange }: Props) {
       </span>
       <p className="muted small ed-tips">
         Arraste um <b className="chord-text">acorde</b> para outra sílaba ou linha. Toque nele para editar; toque no espaço acima
-        da letra (ou depois dela, para uma transição) para adicionar. Use <Icon name="grip" size={14} /> para mover linhas, inclusive para outra parte.
+        da letra (ou depois dela, para uma transição) para adicionar. Arraste <Icon name="grip" size={14} /> para mover a linha, inclusive para
+        outra parte, ou toque nele para copiar a cifra e ver mais opções.
       </p>
 
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setActiveLine(null)}>
         {model.map((sec) => (
-          <div key={sec.id} className={`ed-sec t-${sec.type}`}>
+          <div key={sec.id} data-sec={sec.id} className={`ed-sec t-${sec.type}`}>
             <div className="ed-sec-head">
               <select
                 value={sec.type}
@@ -389,9 +468,19 @@ export function SectionsEditor({ model, onChange }: Props) {
                 />
               ))}
             </SectionLines>
-            <button type="button" className="btn ghost sm" onClick={() => addLine(sec.id)}>
-              <Icon name="plus" size={16} /> Linha
-            </button>
+            <div className="ed-add">
+              <button type="button" className="btn ghost sm" onClick={() => addChordLine(sec.id)}>
+                <Icon name="plus" size={16} /> Cifra
+              </button>
+              <button type="button" className="btn ghost sm" onClick={() => addLyricLine(sec.id)}>
+                <Icon name="plus" size={16} /> Letra
+              </button>
+              {copied.length > 0 && (
+                <button type="button" className="btn ghost sm" onClick={() => pasteAsNewLine(sec.id)}>
+                  <Icon name="copy" size={16} /> Colar cifra
+                </button>
+              )}
+            </div>
           </div>
         ))}
         <DragOverlay>{activeLine ? <div className="ed-overlay">{linePreview(activeLine)}</div> : null}</DragOverlay>
@@ -407,6 +496,31 @@ export function SectionsEditor({ model, onChange }: Props) {
           <button className="btn block" onClick={() => (setLineMenu(null), editLyric(lineMenu.secId, menuLine))}>
             <Icon name="edit" /> Editar letra
           </button>
+          {menuLine.chords.length > 0 && (
+            <button className="btn block" onClick={() => (setLineMenu(null), copyChordLine(menuLine))}>
+              <Icon name="copy" /> Copiar cifra
+            </button>
+          )}
+          {copied.length > 0 && menuLine.kind !== 'tab' && (
+            <button className="btn block" onClick={() => (setLineMenu(null), pasteChords(lineMenu.secId, menuLine))}>
+              <Icon name="copy" />
+              <span className="ed-paste">
+                Colar cifra <span className="chord-text">{chordNames(copied)}</span>
+              </span>
+            </button>
+          )}
+          <button
+            className="btn block"
+            onClick={() => (setLineMenu(null), insertLine(lineMenu.secId, copyLine(menuLine), lineMenu.lineId))}
+          >
+            <Icon name="copy" /> Duplicar linha
+          </button>
+          <button className="btn block" onClick={() => (setLineMenu(null), addChordLine(lineMenu.secId, lineMenu.lineId))}>
+            <Icon name="plus" /> Linha de cifra abaixo
+          </button>
+          <button className="btn block" onClick={() => (setLineMenu(null), addLyricLine(lineMenu.secId, lineMenu.lineId))}>
+            <Icon name="plus" /> Linha de letra abaixo
+          </button>
           <button className="btn block" onClick={() => (setLineMenu(null), splitAt(lineMenu.secId, lineMenu.lineId))}>
             <Icon name="wand" /> Começar uma nova parte aqui
           </button>
@@ -421,6 +535,9 @@ export function SectionsEditor({ model, onChange }: Props) {
 
       {menuSec && (
         <Sheet title={menuSec.label} onClose={() => setSecMenu(null)}>
+          <button className="btn block" onClick={() => (setSecMenu(null), duplicateSection(menuSec.id))}>
+            <Icon name="copy" /> Duplicar esta parte
+          </button>
           <button
             className="btn block"
             disabled={model[0]?.id === menuSec.id}
@@ -437,10 +554,12 @@ export function SectionsEditor({ model, onChange }: Props) {
   );
 }
 
+const chordNames = (chords: EChord[]) => chords.map((c) => c.text).join('  ');
+
 function linePreview(l: ELine): string {
   if (l.kind === 'tab') return l.text;
   if (l.kind === 'empty') return '(linha em branco)';
-  return l.lyric?.trim() || l.chords.map((c) => c.text).join('  ');
+  return l.lyric?.trim() || chordNames(l.chords);
 }
 
 function SectionLines({ sec, children }: { sec: ESection; children: React.ReactNode }) {
